@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- Needs parseSEG 0.28.0. Its SEG-D writer leaves out a trace's Timestamp block when the record's time zero and the start delay already give the first sample's instant, so a SEG-D file is 32 bytes shorter for each trace. Read back, a trace's `time` is the shot's time zero (`timeOrigin` is `toRecordTimeZero`), `t0Ms` the start delay and `firstSampleUs` the first sample's instant. SEG-Y files are unchanged.
+
 ## 0.1.1
 
 - Needs parseSEG 0.21.1. A SEG-D file read back gives each trace the instant of its first sample; the record's time zero is read with `recordTimeZeroUs`. SEG-Y files are unchanged. A SEG-D file's Timestamp blocks now hold the first sample's instant (the record's time zero plus the start delay); its length and its other bytes are unchanged.

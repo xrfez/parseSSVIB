@@ -503,8 +503,11 @@ proc main*() =
     for i in 0 ..< 10:
       let k = f.traceKeys(i)
       doAssert k.record == 1 and k.status == tsAuxiliary, $k.status
-      # a Rev 3 read gives the first sample's instant; the record's time zero is apart
-      doAssert abs(k.time - (start + k.t0Ms / 1000.0)) < 1e-6, $(k.time, start, k.t0Ms)
+      # the record's time zero and the delay give the first sample's instant
+      doAssert k.timeOrigin == toRecordTimeZero, $k.timeOrigin
+      doAssert abs(k.time - start) < 1e-6, $(k.time, start)
+      doAssert k.t0Ms == -20.125, $k.t0Ms
+      doAssert k.firstSampleUs == some(int64(round(start * 1e6)) - 20_125), $k.firstSampleUs
       let tz = f.recordTimeZeroUs(i)
       doAssert tz.isSome and tz.get == int64(round(start * 1e6)), $(tz, start)
       doAssert k.srcX.isNaN and k.srcY.isNaN, "no position is written"
