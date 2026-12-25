@@ -4,7 +4,7 @@
 ## choose and scale the traces and those that lay out the shot block are not.
 ##
 ## Seen to fail: with `recordOf` exported from `toseg.nim`, `helpersHidden` names it, and
-## with `traceplan` exported whole in place of the list of names it does so too; with
+## with `traceplan` exported whole it names `TraceKind`; with
 ## `segyGroundForceCode` no longer exported, `namesPublic` names it. With `shotblock`
 ## exported whole, `helpersHidden` names `checkBlockFields`; with `VibShotMagic` left out
 ## of the list, `namesPublic` names it.

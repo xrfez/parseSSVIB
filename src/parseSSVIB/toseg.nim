@@ -546,8 +546,8 @@ proc writeSegdTo*(
     vib = VibWriteOptions(),
     overwrite = false,
 ): string =
-  ## `writeSegy`'s SEG-D twin: `writeSegd` into `folder` under `vibFileStem(s, serial)`
-  ## and `.sgd`; returns the path. As `writeSegyTo`.
+  ## `writeSegyTo`'s SEG-D twin: `writeSegd` into `folder` under
+  ## `vibFileStem(s, serial)` and `.sgd`; returns the path. As `writeSegyTo`.
   var v = vib
   v.controllerSerial = serial
   checkOptions(s, v, true)

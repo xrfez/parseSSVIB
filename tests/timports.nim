@@ -1,9 +1,10 @@
 ## The package must be able to live in a repository of its own, and its decoder must
 ## need only the standard library: every module under `src/` imports only `std/...`
 ## and its own modules; parseSEG only on the SEG side, which is `toseg.nim` and the
-## modules it is made of (`tosegParts`); those only from each other, `toseg.nim` and the
-## umbrella module `parseSSVIB.nim`; `toseg.nim` only from the umbrella module; the
-## umbrella module itself from nowhere in the package.
+## modules it is made of (`tosegParts`); those only from each other and `toseg.nim`;
+## `toseg.nim` only from the umbrella module `parseSSVIB.nim`; the umbrella module itself
+## from nowhere in the package. Names are compared without regard to case: where the
+## file system ignores it (Windows), `./TracePlan` is `traceplan.nim`.
 ##
 ## Seen to fail: with `import ../ui/imgui/app` planted in `decode.nim`, `packageImports`
 ## names it.
@@ -12,7 +13,10 @@
 ## Also seen to fail, each: with `traceplan.nim` not among
 ## `tosegParts`, its import of parseSEG is refused; with the rule about who may import the
 ## parts left out, `decode.nim` gets away with `import ./traceplan`; with that rule
-## naming the umbrella module only, `toseg.nim` may not import it; with the rule about
+## for every module, `toseg.nim` may not import it; with the umbrella module excepted from
+## it, `parseSSVIB.nim` gets away with `import parseSSVIB/traceplan`; with names not cut at
+## ` except `, `decode.nim` gets away with `import ./traceplan except plan`; with names
+## compared as written, it gets away with `import ./TracePlan`; with the rule about
 ## `toseg` widened to the parts, `traceplan.nim` gets away with `import ./toseg`; with
 ## `shotblock.nim` not among `tosegParts`, its import of `traceplan` is refused; with
 ## `import ./shotblock` planted in `units.nim`, `packageImports` names it.
@@ -57,11 +61,13 @@ proc plain(item: string): string =
 
 proc moduleNames(text: string): seq[string] =
   ## Every module `text` imports, with `prefix/[a, b]` expanded to `prefix/a`,
-  ## `prefix/b`. A `from m import x` names `m`.
+  ## `prefix/b`. A `from m import x` names `m`, and so does `import m except x, y`.
   for st in statements(text):
     var body = st.split(' ', 1)[1]
     if st.startsWith("from "):
       body = body.split(" import ")[0]
+    else:
+      body = body.split(" except ")[0]
     var depth = 0
     var item = ""
     var items: seq[string] = @[]
@@ -93,7 +99,7 @@ proc problems(file, text: string): seq[string] =
   let segSide = file == segModule or file in tosegParts
   for imp in moduleNames(text):
     let name = imp.replace('\\', '/')
-    let base = name.split('/')[^1]
+    let base = name.toLowerAscii.split('/')[^1]
     let own = name.startsWith("parseSSVIB/") or name.startsWith("./")
     let seg = name == "parseSEG" or name.startsWith("parseSEG/")
     var ok = own or name.startsWith("std/") or (seg and segSide)
@@ -101,9 +107,9 @@ proc problems(file, text: string): seq[string] =
       ok = false
     if base == "toseg" and file != umbrella:
       ok = false
-    if base & ".nim" in tosegParts and not (segSide or file == umbrella):
+    if base & ".nim" in tosegParts and not segSide:
       ok = false
-    if name == "parseSSVIB" or name.endsWith("/parseSSVIB"):
+    if base == "parsessvib":
       ok = false
     if not ok:
       result.add file & " imports " & imp
@@ -144,7 +150,7 @@ proc main*() =
       "parseSSVIB.nim",
       "import parseSSVIB/[types, sweep, decode, units, toseg]\n" & "export types\n",
     ).len == 0
-    # a part of toseg imports parseSEG, and only the SEG side and the umbrella import it
+    # a part of toseg imports parseSEG, and only the SEG side imports it
     doAssert problems(
       "traceplan.nim",
       "import std/math\nimport parseSEG\nimport ./[decode, types, units]\n",
@@ -153,12 +159,13 @@ proc main*() =
       "shotblock.nim", "import std/strutils\nimport ./[decode, traceplan, types]\n"
     ).len == 0
     doAssert problems("toseg.nim", "import ./[decode, shotblock, traceplan]\n").len == 0
-    doAssert problems("parseSSVIB.nim", "import parseSSVIB/traceplan\n").len == 0
-    for file in ["types.nim", "sweep.nim", "decode.nim", "units.nim"]:
+    for file in ["types.nim", "sweep.nim", "decode.nim", "units.nim", umbrella]:
       for planted in [
         "import ./traceplan", "import parseSSVIB/traceplan",
         "import ./[types, traceplan as tp]", "from ./traceplan import plan",
         "import ./shotblock", "from ./shotblock import buildBlock",
+        "import ./traceplan except plan", "import ./traceplan except plan, unitOf",
+        "import ./TracePlan", "import parseSSVIB/[types, ShotBlock]",
       ]:
         doAssert problems(file, planted & "\n").len == 1, file & ": " & planted
     doAssert problems("traceplan.nim", "import ./toseg\n").len == 1
@@ -166,6 +173,13 @@ proc main*() =
     # the umbrella module is imported by none of them
     doAssert problems("decode.nim", "import parseSSVIB\n").len == 1
     doAssert problems("decode.nim", "include ../parseSSVIB\n").len == 1
+    # other capitals or an `except` hide neither it nor toseg
+    for planted in [
+      "import ./ToSeg", "import ./toseg except writeSegy", "import ParseSSVIB",
+      "import ./parsessvib",
+    ]:
+      doAssert problems("decode.nim", planted & "\n").len == 1, planted
+    doAssert problems("decode.nim", "import std/strutils except strip, split\n").len == 0
     # statements cut at `;` or after a `:`, `as` renames, climbing paths
     for planted in [
       "import std/math; import parseSEG", "when true: import parseSEG",
