@@ -1,5 +1,5 @@
 # Build configuration and tasks of parseSSVIB.
-import std/os
+import std/[os, strutils]
 
 switch("outdir", "bin")
 switch("path", thisDir() / "src") # the package itself, also where nim.cfg has no path line
@@ -10,7 +10,7 @@ proc namesAfter(task: string): string =
   for i in 1 .. paramCount():
     if seen:
       result.add " " & quoteShell(paramStr(i))
-    elif paramStr(i) == task:
+    elif cmpIgnoreStyle(paramStr(i), task) == 0: # as nim finds a task: `testrelease` too
       seen = true
 
 proc runTests(args: string) =
@@ -41,9 +41,11 @@ task testRelease, "Run the tests in -d:release and -d:danger builds (names narro
   runTests names & " --flags:-d:danger"
 
 task asan, "Run the tests under AddressSanitizer (clang; names narrow it)":
-  runTests namesAfter("asan") & " " & quoteShell("--flags:--cc:clang -d:useMalloc -d:noSignalHandler " &
-    "--debugger:native --passC:-fsanitize=address --passC:-fno-omit-frame-pointer " &
-    "--passL:-fsanitize=address")
+  runTests namesAfter("asan") & " " &
+    quoteShell(
+      "--flags:--cc:clang -d:useMalloc -d:noSignalHandler --debugger:native " &
+        "--passC:-fsanitize=address --passC:-fno-omit-frame-pointer --passL:-fsanitize=address"
+    )
 
 task bench, "Files per second and MB/s of the decoder on synthetic files (release build)":
   ## `nim c -d:release -r bench/bench.nim <folder>` runs it over your own files.

@@ -80,6 +80,7 @@ The guards:
 | `tdeps.nim` | `tools/deps.nim` finds a lock that does not match the requirements |
 | `tcontainer.nim` | `contrib/devcontainer` keeps up with CI, and the README links to it |
 | `tfuzzreplay.nim` | the fuzz target compiles and runs on its synthetic inputs |
+| `tfuzztargets.nim` | each fuzz target passes `nim check` in every build its header tells of |
 | `ttester.nim` | what one run of the test runner does: verdicts, options, temporary folders, logs |
 | `ttesterpairs.nim` | runs of it side by side, in one checkout or two, keep out of each other's files |
 | `ttesterprocs.nim` | how it starts, stops and kills processes (not on Windows) |
