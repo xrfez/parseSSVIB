@@ -669,8 +669,8 @@ proc main*() =
     s.writeSegd(p) # the default options
     var f = openSeismic(p, keys = true)
     doAssert f.len == 10
-    # the writer makes one channel set per channel type, in order of first appearance;
-    # the traces of a set follow each other, so the file's trace order is by set
+    # the traces stand in the order written; the writer makes one channel set per channel
+    # type, in order of first appearance, so a reader going by sets sees them grouped by type
     var types: seq[int]
     var traces = 0
     for cs in f.channelSets:

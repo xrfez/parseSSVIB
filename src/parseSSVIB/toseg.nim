@@ -278,9 +278,9 @@ proc writeSegdTraces*(w: var SeismicWriter, s: VibShot, opts = VibWriteOptions()
   ## by `opts.record` (records must not go backwards: sort shots by number). The time
   ## is kept to the microsecond, the resolution of SEG-D's timestamps. With
   ## `vendorLayout` the first trace of the record carries the shot block as the
-  ## record's external header. The writer makes one
-  ## channel set per channel type, so the file's trace order is by type, not the order
-  ## written. Raises
+  ## record's external header. The traces stand in the order written; the writer makes
+  ## one channel set per channel type, in the order the types first appear, so a reader
+  ## that goes by sets sees the traces grouped by type. Raises
   ## `VibWriteError` (see the module's text), also for `externalConverter`.
   checkOptions(s, opts, true)
   var block0: seq[byte] = @[]
