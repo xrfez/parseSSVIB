@@ -4,28 +4,46 @@
 ## - docs/api.md is not what `nim apidoc` writes, or its section `parseSSVIB/toseg` lacks a name that
 ##   toseg.nim passes on or has one that no caller sees;
 ## - `nim apidoc` gets the names of a small project made here wrong;
-## - an example does not compile and run.
+## - an example does not compile and run, raises an error (also one it catches itself), or prints
+##   other lines than the page shows.
+##
+## On Windows one check is skipped: that docs/api.md equals what the tool writes there. The page is
+## written on Linux, and whether the compiler on Windows words it the same is untried.
 ##
 ## Examples: each `nim` code block of a page is a module of its own, so it must hold every import it
-## needs, as a reader copies it. One program imports them all and runs in an empty folder. A block
-## that is not a whole example has a second word after `nim`: "```nim fragment".
+## needs, as a reader copies it. A block that is not a whole example has a second word after `nim`:
+## "```nim fragment". One program imports them all. It is run with the full paths of two files made
+## with tests/vibsynth.nim, `0001.VIB` (6601 frames) and `0002.VIB` (3601 frames, a later start),
+## and with PARSESEG_VENDOR_PATH set to the repository's vendormaps/. Before each example the folder
+## of those paths is made anew, with fresh copies, and becomes the current one.
+##
+## A "```text" block is what the example before it prints: its lines must come out, together and in
+## that order; decimals beyond the sixth are not compared, the last digits of a fit may differ
+## between machines. A page shows the lines of the first file only, so the program also prints every
+## error raised (`globalRaiseHook`), and there must be none: that holds for both files and for an
+## example that catches the error. A plain `ValueError` is not printed: reading a vendor map raises
+## and catches it many times over.
 ##
 ## Seen to fail: with a link to a page and one to a heading that are not there; with a page nobody
 ## links to; with a doc comment changed after `nim apidoc`; with `VibShotMagic` cut from api.md, and
 ## `TracePlan` added to it; with an example that does not compile, one that raises and one that calls
 ## `quit(0)`; and with tools/apidoc.nim no longer following the names toseg.nim passes on, taking
 ## them from any module beside it, showing what an `except` leaves out, keeping the compiler's
-## notes on effects, or leaving the compiler's NaN as it is.
+## notes on effects, or leaving the compiler's NaN as it is. In README.md's example, `doAssert shot.len < 0` inside the
+## loop fails it, as does a misspelled vendor map field in the guide's read-back example.
 
-import std/[os, osproc, sets, strutils, tables]
+import std/[os, osproc, sequtils, sets, strutils, tables]
 from std/unicode import Rune, `$`, `==`, isAlpha, runes, size, toLower
 import ../tools/apidoc
+import parseSSVIB/types
+import ./vibsynth
 
 const ReadmeLines = 150
 
 type Place = enum
   text ## an ordinary line
   fence ## the line that opens or closes a code block
+  shown ## a line of a "```text" block: what an example prints
   code ## a line of a block that is no whole Nim example
   example ## a line of a whole Nim example
 
@@ -43,7 +61,16 @@ iterator places(page: string): (Place, string) =
     let info = bare[mark.len .. ^1].splitWhitespace
     if open.len == 0 and mark.len > 0:
       open = mark
-      inside = if info.len == 1 and info[0].toLowerAscii == "nim": example else: code
+      let language =
+        if info.len == 1:
+          info[0].toLowerAscii
+        else:
+          ""
+      inside =
+        case language
+        of "nim": example
+        of "text": shown
+        else: code
       yield (fence, line)
     elif open.len > 0 and mark.startsWith(open) and info.len == 0:
       open = ""
@@ -90,14 +117,22 @@ proc headings(page: string): HashSet[string] =
     )
     seen.inc name
 
-proc examples(page: string): seq[string] =
+type Example = object
+  code: string
+  shown: seq[string] ## the "```text" blocks that follow it
+
+proc examples(page: string): seq[Example] =
   ## The page's whole examples, each as it stands there.
   var before = text
   for place, line in page.places:
     if place == example:
       if before != example:
-        result.add ""
-      result[^1].add line & "\n"
+        result.add Example()
+      result[^1].code.add line & "\n"
+    elif place == shown and result.len > 0:
+      if before != shown:
+        result[^1].shown.add ""
+      result[^1].shown[^1].add line & "\n"
     before = place
 
 proc checkTool() =
@@ -173,10 +208,103 @@ proc checkApi(root: string) =
   when not defined(windows): # written on Linux; Windows' wording of it is untried
     doAssert api == apiText(root), "docs/api.md is out of date: run `nim apidoc`"
 
+const
+  Ran = "every example ran"
+  Starts = "== example " ## opens the output of each example
+  Raised = "raised: " ## opens the line of an error raised
+  Files = ["0001.VIB", "0002.VIB"]
+
+proc writeInputs(folder: string) =
+  ## The two files the examples read: linear sweeps whose trigger the fit finds.
+  let later = VibTime(year: 2001, month: 2, day: 3, hour: 4, minute: 5, second: 18)
+  createDir(folder)
+  for (name, synth) in [
+    (Files[0], SynthVib()),
+    # Half the frames: it starts higher, to cross zero often enough for the fit.
+    (Files[1], SynthVib(afterTrigger: 3000, startHz: 80, start: later)),
+  ]:
+    writeFile(folder / name, synthVib(synth))
+
+proc freshModule(inputs, work: string): string =
+  ## The module that readies the folder an example runs in, and reports each error raised.
+  result = """
+import std/os
+
+proc report(e: ref Exception): bool {.nimcall.} =
+  if e.name != "ValueError": # parseSEG raises and catches it while it reads a vendor map
+    echo $RAISED, e.name, ": ", e.msg
+  true
+
+proc fresh*(example: string) =
+  globalRaiseHook = nil
+  setCurrentDir($INPUTS)
+  removeDir($WORK)
+  createDir($WORK)
+  for name in $FILES:
+    copyFile($INPUTS / name, $WORK / name)
+  setCurrentDir($WORK)
+  echo $STARTS, example
+  globalRaiseHook = report
+""".multiReplace(
+    ("$RAISED", Raised.escape),
+    ("$STARTS", Starts.escape),
+    ("$INPUTS", inputs.escape),
+    ("$WORK", work.escape),
+    ("$FILES", $Files),
+  )
+
+proc writeProgram(root, scratch: string, pages: seq[string]): seq[(string, Example)] =
+  ## Writes examples.nim in `scratch`, which imports every example of `pages`, and returns them by
+  ## the name of their module.
+  var program = ""
+  for page in pages:
+    let where = page.relativePath(root)
+    for k, ex in page.examples:
+      # An imported module is not the main one: such a block would be skipped, and its faults with it.
+      doAssert "isMainModule" notin ex.code,
+        where & ", example " & $(k + 1) &
+          ": leave `when isMainModule` out, its body would not be tried"
+      # The compiler and a stack trace name the module, and it names the page.
+      let name =
+        where.multiReplace(("/", "_"), ("\\", "_"), ("-", "_"), (".", "_")) & "_example" &
+        $(k + 1)
+      writeFile(scratch / name & ".nim", ex.code)
+      writeFile(
+        scratch / "before_" & name & ".nim",
+        "import fresh\nfresh(" & name.escape & ")\n",
+      )
+      program.add "import before_" & name & "\nimport " & name & "\n"
+      result.add (name, ex)
+  program.add "echo \"" & Ran & "\"\n"
+  writeFile(scratch / "examples.nim", program)
+
+proc comparable(output: string): string =
+  ## `output` with "/" between folders and at most six decimals to a number.
+  var decimals = -1
+  for c in output:
+    if c == '.':
+      decimals = 0
+    elif c in Digits and decimals >= 0:
+      inc decimals
+    else:
+      decimals = -1
+    if decimals <= 6:
+      result.add(if c == '\\': '/' else: c)
+
+proc checkOutput(output: string, examples: seq[(string, Example)]) =
+  ## Each example raised nothing and printed what its page shows.
+  let parts = output.replace("\r\n", "\n").split(Starts)
+  doAssert parts.len == examples.len + 1, "not every example ran:\n" & output
+  for i, (name, ex) in examples:
+    let printed = parts[i + 1]
+    doAssert ("\n" & Raised) notin printed, name & " meets an error:\n" & printed
+    for expected in ex.shown:
+      doAssert expected.comparable in printed.comparable,
+        name & " does not print what its page shows:\n" & expected & "but:\n" & printed
+
 proc runExamples(root: string, pages: seq[string]) =
   ## Every whole example of `pages` compiles and runs. One program has them all, so that parseSEG is
   ## compiled once and not once a page.
-  const Ran = "every example ran"
   # The dependencies, as nim.cfg gives them.
   var paths = @["--path:" & root / "src"]
   for line in lines(root / "nim.cfg"):
@@ -184,36 +312,27 @@ proc runExamples(root: string, pages: seq[string]) =
       paths.add "--path:" & root / line["--path:".len .. ^1].strip(chars = {'"', ' '})
 
   let scratch = getTempDir() / "parseSSVIB-pages-" & $getCurrentProcessId()
-  createDir(scratch / "run")
+  let inputs = scratch / "inputs"
+  let work = scratch / "run"
+  createDir(scratch)
   defer:
     removeDir(scratch)
-  var program = ""
-  for page in pages:
-    let shown = page.relativePath(root)
-    for k, code in page.examples:
-      # An imported module is not the main one: such a block would be skipped, and its faults with it.
-      doAssert "isMainModule" notin code,
-        shown & ", example " & $(k + 1) &
-          ": leave `when isMainModule` out, its body would not be tried"
-      # The compiler and a stack trace name the module, and it names the page.
-      let name =
-        shown.multiReplace(("/", "_"), ("\\", "_"), ("-", "_"), (".", "_")) & "_example" &
-        $(k + 1)
-      writeFile(scratch / name & ".nim", code)
-      program.add "import " & name & "\n"
-  program.add "echo \"" & Ran & "\"\n"
-  let file = scratch / "examples.nim"
-  writeFile(file, program)
+  writeInputs(inputs)
+  writeFile(scratch / "fresh.nim", freshModule(inputs, work))
+  let examples = writeProgram(root, scratch, pages)
+  putEnv("PARSESEG_VENDOR_PATH", root / "vendormaps")
   let (output, code) = execCmdEx(
     quoteShellCommand(
       @[getCurrentCompilerExe(), "r", "--hints:off", "--warnings:off"] & paths &
-        @["--nimcache:" & scratch / "cache", file]
+        @["--nimcache:" & scratch / "cache", scratch / "examples.nim"] &
+        Files.mapIt(work / it)
     ),
-    workingDir = scratch / "run",
+    workingDir = scratch,
   )
   doAssert code == 0, "the examples of the pages fail:\n" & output
   # An example that calls `quit` ends the program, and those after it are not tried.
   doAssert output.strip.endsWith(Ran), "an example ends the program early:\n" & output
+  checkOutput(output, examples)
 
 proc main*() =
   let root = currentSourcePath().parentDir.parentDir
