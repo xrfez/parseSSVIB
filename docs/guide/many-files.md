@@ -52,6 +52,11 @@ for path in commandLineParams():
     echo path.extractFilename, "  ", getCurrentExceptionMsg()
 ```
 
+```text
+0001.VIB  6601 frames, trigger 600.372810846889
+0002.VIB  3601 frames, trigger 600.3704707379684
+```
+
 After an exception the shot holds nothing useful until the next file is decoded into it. A
 trigger you set with `setTrigger` is forgotten with the next file.
 
@@ -88,6 +93,10 @@ joinThreads(workers)
 echo frames.load, " frames"
 ```
 
+```text
+10202 frames
+```
+
 ## Many shots in one file
 
 Open a parseSEG writer and hand it one shot after another, each with a record number of its own:
@@ -112,6 +121,10 @@ if shots.len > 0:
   for problem in w.close():
     echo problem
   echo "day.sgy: ", shots.len, " records"
+```
+
+```text
+day.sgy: 2 records
 ```
 
 Give `addShotBlock` and `writeSegyTraces` the same options for a shot, or its block describes
