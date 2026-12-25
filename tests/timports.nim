@@ -20,6 +20,11 @@
 ## `toseg` widened to the parts, `traceplan.nim` gets away with `import ./toseg`; with
 ## `shotblock.nim` not among `tosegParts`, its import of `traceplan` is refused; with
 ## `import ./shotblock` planted in `units.nim`, `packageImports` names it.
+## Also seen to fail, each: with the names cut at ` import ` and ` except ` as written, a
+## `from ./traceplan import` or `import ./traceplan except` that ends its line at the
+## keyword passes, and a wrapped `from parseSEG import` in `toseg.nim` is refused; with
+## the `.nim` of a name not dropped, `import "./traceplan.nim"` and `import "./toseg.nim"`
+## pass.
 
 import std/[os, osproc, strutils, sequtils]
 
@@ -64,10 +69,11 @@ proc moduleNames(text: string): seq[string] =
   ## `prefix/b`. A `from m import x` names `m`, and so does `import m except x, y`.
   for st in statements(text):
     var body = st.split(' ', 1)[1]
+    # a wrapped statement ends at its keyword, so the cut needs the space after it
     if st.startsWith("from "):
-      body = body.split(" import ")[0]
+      body = (body & " ").split(" import ")[0]
     else:
-      body = body.split(" except ")[0]
+      body = (body & " ").split(" except ")[0]
     var depth = 0
     var item = ""
     var items: seq[string] = @[]
@@ -99,7 +105,8 @@ proc problems(file, text: string): seq[string] =
   let segSide = file == segModule or file in tosegParts
   for imp in moduleNames(text):
     let name = imp.replace('\\', '/')
-    let base = name.toLowerAscii.split('/')[^1]
+    var base = name.toLowerAscii.split('/')[^1]
+    base.removeSuffix(".nim") # `import "./toseg.nim"` names the module toseg
     let own = name.startsWith("parseSSVIB/") or name.startsWith("./")
     let seg = name == "parseSEG" or name.startsWith("parseSEG/")
     var ok = own or name.startsWith("std/") or (seg and segSide)
@@ -180,6 +187,13 @@ proc main*() =
     ]:
       doAssert problems("decode.nim", planted & "\n").len == 1, planted
     doAssert problems("decode.nim", "import std/strutils except strip, split\n").len == 0
+    # a wrapped statement ends at its keyword; a quoted path may carry its extension
+    doAssert problems("decode.nim", "from ./traceplan import\n  plan,\n  unitOf\n").len ==
+      1
+    doAssert problems("decode.nim", "import ./traceplan except\n  plan\n").len == 1
+    doAssert problems("toseg.nim", "from parseSEG import\n  model,\n  keys\n").len == 0
+    doAssert problems("decode.nim", "import \"./traceplan.nim\"\n").len == 1
+    doAssert problems("decode.nim", "import \"./toseg.nim\"\n").len == 1
     # statements cut at `;` or after a `:`, `as` renames, climbing paths
     for planted in [
       "import std/math; import parseSEG", "when true: import parseSEG",

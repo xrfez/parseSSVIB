@@ -41,6 +41,8 @@ proc checkBlockFields*(s: VibShot, opts: VibWriteOptions) =
   ## The shot block holds 32-bit fields, a trigger time in bytes and a table of 16
   ## traces: refuse what does not fit, in words, rather than write a wrapped number.
   const hint = " (set vendorLayout to false to write the file without it)"
+  # `checkOptions` of parseSSVIB/toseg refuses the record number and the converter cut
+  # first: for those this is a second line.
   for (name, v) in [
     ("record number", recordOf(s, opts)),
     ("frame count", int64(s.len)),
@@ -52,6 +54,8 @@ proc checkBlockFields*(s: VibShot, opts: VibWriteOptions) =
         s,
         "the " & name & " " & $v & " does not fit the 32 bits of the shot block" & hint,
       )
+  # `checkOptions` does not look at these numbers, so a value past 32 bits is refused here,
+  # by `shotBlock` and by the writers.
   for (name, v) in [
     ("name number", s.nameNumber),
     ("controller serial", opts.controllerSerial),
@@ -69,6 +73,7 @@ proc checkBlockFields*(s: VibShot, opts: VibWriteOptions) =
         t.hour notin 0 .. 255 or t.minute notin 0 .. 255 or t.second notin 0 .. 255 or
         t.nanosecond notin 0 .. 999_999_999:
       fail(s, "the trigger time " & $t & " does not fit the shot block" & hint)
+  # The plan has 10 traces, or 13 with a converter, so no caller reaches this line today.
   if plan(s, opts, false).len > MaxTableTraces:
     fail(s, "the shot block's trace table holds " & $MaxTableTraces & " traces" & hint)
 
@@ -92,7 +97,8 @@ proc putId(b: var seq[byte], at: int, v: int64) =
   )
 
 proc buildBlock*(s: VibShot, opts: VibWriteOptions): seq[byte] =
-  ## The shot block's bytes, nothing checked (`checkOptions` and `checkBlockFields` did).
+  ## The shot block's bytes, nothing checked (`parseSSVIB/toseg`'s `checkOptions` and
+  ## `checkBlockFields` did).
   result = newSeq[byte](VibShotBlockBytes)
   let first = if opts.externalConverter: opts.converterCut else: 0
   for i, c in VibShotMagic:
