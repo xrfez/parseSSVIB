@@ -9,7 +9,7 @@ Nothing here is guessed in silence: each is a default you can change.
 | Sample interval | 500 us, that of every file seen | `sampleIntervalUs` of the readers |
 | Trigger | [estimated from the reference](guide/read-a-file.md#the-trigger) | `findTrigger = false`, `setTrigger(shot, time, frame)` |
 | Time axis | [t = 0 at the trigger](guide/write-segy-segd.md#the-time-axis) | `VibWriteOptions.timeAxis = vaRecord` |
-| Clock time (the time of t = 0) | the second the recording began | `setTrigger` with the exact trigger time, on a shot that has a [trigger frame](guide/write-segy-segd.md#the-time-axis) |
+| Date and time in the headers | the second the recording began: not the time of t = 0, which is the trigger by default | `setTrigger` with the exact trigger time, on a shot that has a [trigger frame](guide/write-segy-segd.md#the-time-axis): then they are the time of t = 0 |
 | Controller serial | none | `serial` of `writeSegyTo` and `writeSegdTo`; `VibWriteOptions.controllerSerial` for the path forms |
 | File name | [serial, start second, `_vib`](guide/write-segy-segd.md#into-a-folder-under-a-name-made-for-you) | `writeSegy` and `writeSegd` take any path |
 | Record number | the number of a `NNNN.VIB` file name, else 1 | `VibWriteOptions.record` |
@@ -75,12 +75,13 @@ shot.setTrigger(timeFromTheDatFile)  # right: then shot.trigger is the trigger
 ```
 
 **Giving a trigger time to a shot without a trigger frame.** A pulse, a sweep that is not linear
-and `findTrigger = false` leave no frame. t = 0 stays the first frame, and the file's clock time
-the second the recording began, though its name carries your time.
+and `findTrigger = false` leave no frame. t = 0 stays the first frame, and the date and time in the
+headers the second the recording began; the file name and the shot block carry your time. Give a
+frame only when you know it from elsewhere.
 
 ```nim fragment
-shot.setTrigger(t)        # wrong without a frame: the clock time is still shot.start
-shot.setTrigger(t, frame) # right: t = 0 and the clock time are the trigger
+shot.setTrigger(t)        # wrong without a frame: the headers still say shot.start
+shot.setTrigger(t, frame) # right when you know the frame from elsewhere: the headers say t
 ```
 
 **Using the trigger without asking whether there is one.** Without an estimate `triggerFrame` is

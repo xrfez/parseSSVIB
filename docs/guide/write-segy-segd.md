@@ -133,7 +133,7 @@ without a trigger frame, t = 0 is the first frame.
 
 How exactly each format holds the two times:
 
-| Format | Time of sample 0 | Clock time of t = 0 |
+| Format | Time of sample 0 | Clock time |
 |---|---|---|
 | SEG-Y Rev 2 | a 16-bit delay with a scalar, in the steps below | nanoseconds |
 | SEG-Y Rev 1 | the same | whole seconds: a fraction is dropped |
@@ -151,12 +151,20 @@ How exactly each format holds the two times:
 The [shot block](#the-shot-block) holds the trigger frame and the time of sample 0 as `float64`.
 The SEG-Y text header holds the trigger frame to three decimals and says where it came from.
 
-**Clock time.** It is the time of t = 0. It is the trigger time only when you gave that with
-`setTrigger` and the shot has a trigger frame, estimated or given; with `vaRecord` it is then the
-trigger time minus the pre-trigger. Without a frame (a pulse, a sweep that is not linear,
-`findTrigger = false`) t = 0 is the first frame and the clock time stays the second the recording
-began, also when you gave a trigger time, though the file name then carries the trigger time. Give
-the frame too: `setTrigger(shot, time, frame)`.
+**Clock time.** The date and time in the headers are the time of t = 0 only when you gave the
+trigger time with `setTrigger` and the shot has a trigger frame. In every other case they are the
+second the recording began, which is the time of no sample.
+
+| Trigger time (`setTrigger`) | Trigger frame | `timeAxis` | t = 0 is | Date and time in the headers | Is that the time of t = 0? | File name has | Shot block | SEG-Y text header |
+|---|---|---|---|---|---|---|---|---|
+| not given | estimated or given | `vaTrigger` (the default) | the trigger | the second the recording began | no: the trigger is 0.30 to 1.41 s later in the files seen | the start second | the start second; trigger time "no" | "t = 0 is the trigger: sample 0 is before it", "date/time is the second the recording began, not the trigger" |
+| not given | any, or none | `vaRecord`, or no frame | the first frame | the second the recording began | no: the first frame is 0.016 to 1.005 s later in the files seen | the start second | the start second; trigger time "no" | "t = 0 is the first frame", the same date/time line |
+| given | estimated or given | `vaTrigger` | the trigger | the trigger time | yes (Rev 1 and Rev 0: its whole second) | the trigger time, 9 decimals | the trigger time, twice | "date/time is the trigger time, given by the caller (from the .dat file)" |
+| given | estimated or given | `vaRecord` | the first frame | the trigger time minus the pre-trigger | yes (Rev 1 and Rev 0: its whole second) | the trigger time, so later than the headers by the pre-trigger | that time, and the trigger time | "date/time is the trigger time minus the trigger frame, given by the caller (from the .dat file)" |
+| given | none | either | the first frame | the second the recording began | no | the trigger time, 9 decimals | the start second, and the trigger time | "no trigger frame: t = 0 is the first frame", "date/time is the second the recording began, not the trigger" |
+
+SEG-D has no text header and a text header of your own replaces these lines: there only the shot
+block says which row a file is.
 
 ## SEG-Y Rev 0
 
@@ -177,7 +185,7 @@ no free text here: an incomplete recording is flagged in the shot block only.
 A file carries one 1280-byte block per record with every value of the record that is not a
 sample:
 
-- the decoded frame count, trigger and sweep fit, and the time of t = 0;
+- the decoded frame count, trigger and sweep fit, and the date and time of the headers;
 - what you supplied: record number, controller serial, the paired `.dat` file number, the trigger
   time;
 - the options the traces were written with;

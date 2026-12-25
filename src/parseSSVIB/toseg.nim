@@ -27,15 +27,17 @@
 ## frame times the interval (negative: the pre-trigger), so t = 0 is the trigger, when
 ## the shot has a trigger frame (the estimate of the sweep fit, or the caller's);
 ## otherwise, and with `vaRecord`, t = 0 is the first frame. SEG-Y keeps the fraction
-## of a millisecond. The `time` key is the time of t = 0: the trigger time when the
-## caller gave it (`setTrigger`), else the second the recording began, which the
-## text header says. The `.vib` has no position, line or station: none is written.
+## of a millisecond. The `time` key is the time of t = 0 only when the caller gave the trigger time
+## (`setTrigger`) and the shot has a trigger frame: the trigger time, or with `vaRecord` the trigger
+## time minus the trigger frame times the interval. In every other case, a trigger time without a
+## frame among them, it is the second the recording began, the time of no sample; the text header
+## says which. The `.vib` has no position, line or station: none is written.
 ##
 ## **The shot block.** With `vendorLayout` (the default) every value of the record that
 ## is not a sample goes into the file too, as a 1280-byte block (`shotBlock`): in SEG-Y
 ## the binary stanza `parseSSVIB:Shot v1` of the extended textual header (card 37
 ## says so: `VibShotCardText`), in SEG-D the record's external header. It holds the
-## decoded values (frame count, trigger and sweep fit, the time of t = 0), what the
+## decoded values (frame count, trigger and sweep fit, the headers' date and time), what the
 ## caller supplied (record, controller serial, paired `.dat` file number, trigger
 ## time), the options, a table of the traces written with the factor and mean that
 ## turn the counts into the samples, and the file's 47 header bytes verbatim. The vendor
