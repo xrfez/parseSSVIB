@@ -192,7 +192,7 @@ func headerClock*(s: VibShot, opts: VibWriteOptions): ClockTime =
   ## between: the time of t = 0 when the trigger time is known and the shot has a trigger
   ## frame, else the second the recording began.
   let atTrigger = opts.timeAxis == vaTrigger and s.hasTrigger
-  if s.triggerKnown and (atTrigger or s.hasTrigger):
+  if s.triggerKnown and s.hasTrigger:
     result = (posixSeconds(s.trigger), s.trigger.nanosecond)
     if not atTrigger:
       # t = 0 is the first frame: the trigger frame earlier than the trigger

@@ -13,7 +13,8 @@
 ## `firstFrame` written as 0, `segy` fails for the external converter; with the incomplete
 ## words not cut, `incomplete` fails; with the Rev 0 refusal left out, `refusals` fails;
 ## with `writeSegdTo` not passing the serial, `serials` fails; with `datFileNumber` not
-## written, `blockGolden` fails. Not mutated: the rebuilding of traces from the table
+## written, `blockGolden` fails; with the block's clock taking the trigger time of a shot
+## without a trigger frame, `segy` fails. Not mutated: the rebuilding of traces from the table
 ## (`checkRebuilt`) with a wrong factor alone, the blank padding of `incompleteWhy`, and the
 ## `checkBlockFields` bounds other than the 32-bit sentinel, the trigger year and the
 ## trigger nanosecond.
@@ -334,6 +335,9 @@ proc caseList(base: VibShot, syn: SynthVib): seq[Case] =
   result.add ("record axis", base, VibWriteOptions(timeAxis: vaRecord))
   let noFit = parseVib(synthVib(syn), findTrigger = false)
   result.add ("no trigger", noFit, VibWriteOptions())
+  var frameless = noFit
+  frameless.setTrigger(trig)
+  result.add ("trigger time, no frame", frameless, VibWriteOptions())
   var given = noFit
   given.setTrigger(trig, 100.5)
   result.add ("given trigger", given, VibWriteOptions(timeAxis: vaRecord))

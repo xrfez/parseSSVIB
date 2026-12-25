@@ -16,7 +16,8 @@
 ## returns; with Rev 0 given the Rev 1 status, `revisionZero` fails; with the clock's
 ## `round` taken out, `roundedClock` fails; with the interval, record or trigger bounds
 ## taken out, `intervalBound`, `recordBound` and `cardLoop` fail; with `headerClock`
-## taking the trigger time for a shot without a trigger frame, `timeAxis` fails.
+## taking the trigger time for a shot without a trigger frame, `timeAxis` fails; with
+## " minus the trigger frame" dropped from the text line of `textCards`, `timeAxis` fails.
 
 import std/[atomics, math, options, os, sequtils, strutils]
 import parseSEG
@@ -310,6 +311,8 @@ proc main*() =
     doAssert f.traceKeys(0).t0Ms == 0
     doAssert abs(f.traceKeys(0).time - (float64(posixSeconds(trig)) + 0.789 - 0.020125)) <
       1e-3, $f.traceKeys(0).time
+    doAssert "date/time is the trigger time minus the trigger frame, given by the caller" in
+      flat(f.textHeader), flat(f.textHeader)
     f.close()
     # without a trigger frame, the trigger axis falls back to the record axis
     var none = s

@@ -353,7 +353,7 @@ proc textCards*(s: VibShot, opts: VibWriteOptions): seq[string] =
     else:
       "t = 0 is the first frame"
   )
-  if s.triggerKnown and (axisTrigger or s.hasTrigger):
+  if s.triggerKnown and s.hasTrigger:
     cards.wrapped "date/time is the trigger time" &
       (if axisTrigger: "" else: " minus the trigger frame") &
       ", given by the caller (from the .dat file)"
