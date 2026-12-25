@@ -83,7 +83,8 @@
 ## then. With --once or --compile-only there is no second try: a plain run mends the
 ## cache, or removing the folder in it that has the file's name.
 ## The tester's own compiler cache is bin/tester-cache in the checkout (tests/tester.nims);
-## `nim test` and the other tasks use bin/tester-task-cache.
+## `nim test` and the other tasks build it in a folder of their own, bin/tester-build-<n>, and keep
+## the program as bin/tester-task-<hash of its source>.
 ## A failing file is run once more; if it then passes it is reported FLAKY (a bug
 ## to chase, not noise). The failing run's log is kept as `<name>.fail.log` and its
 ## end is printed with either verdict. Prints "N of M passed, K FAILED, F flaky" and exits 1 on
@@ -140,11 +141,16 @@ proc catchStopSignals() =
         noteStop(2) # SIGINT
     )
   else:
+    # `sigaction`, not `signal`: that one returns nothing before Nim 2.4.
+    var act, before: Sigaction
+    act.sa_handler = noteStop
+    act.sa_flags = SA_RESTART
+    discard sigemptyset(act.sa_mask)
     for sig in [SIGHUP, SIGINT, SIGTERM]:
-      let before = posix.signal(sig, noteStop)
+      discard sigaction(sig, act, before)
       # `nohup` starts a run with SIGHUP ignored, for it to outlive its terminal.
-      if sig == SIGHUP and before == SIG_IGN:
-        discard posix.signal(sig, SIG_IGN)
+      if sig == SIGHUP and before.sa_handler == SIG_IGN:
+        discard sigaction(sig, before)
 
 proc exitWith(code: int) {.noreturn.} =
   ## Ends this program with `code` as it is: on POSIX `quit` makes 127 of anything above.
