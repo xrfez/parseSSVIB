@@ -105,7 +105,7 @@ proc main*() =
     eachWay(hasTrigger, hidden)
     eachWay(originFrame, hidden)
     eachWay(ClockTime, hidden)
-    eachWay(clockOfZero, hidden)
+    eachWay(headerClock, hidden)
     eachWay(statusOf, hidden)
     eachWay(meanOf, hidden)
     eachWay(plan, hidden)

@@ -270,7 +270,7 @@ proc writeSegyTraces*(
   checkOptions(s, opts, false, rev)
   var overrides: seq[HeaderOverride] = @[]
   if extHeader:
-    overrides.add headerOverride("ext1.nanoseconds", clockOfZero(s, opts).nanosecond)
+    overrides.add headerOverride("ext1.nanoseconds", headerClock(s, opts).nanosecond)
   for t in outTraces(s, opts, false, extHeader, rev):
     translating(s, "SEG-Y"):
       w.writeTrace(t.keys, t.samples, overrides, t.channelType)
@@ -449,14 +449,15 @@ proc writeSegy*(
 
 proc writeSegd*(s: VibShot, path: string, vib = VibWriteOptions()) =
   ## Writes `s` as a SEG-D Rev 3 file at `path`, replacing a file there: one record,
-  ## a channel set per channel type, 32-bit float samples, the clock time of t = 0 as
-  ## the recording time. No free text: an incomplete recording is not flagged in the
+  ## a channel set per channel type, 32-bit float samples. The recording time is the time
+  ## of t = 0 when the trigger time is known and the shot has a trigger frame, else the
+  ## second the recording began. No free text: an incomplete recording is not flagged in the
   ## file. Raises `VibWriteError`, and `IOError` with the writer's diagnostics when it
   ## reports any.
   checkOptions(s, vib, true)
   var w: SeismicWriter
   translating(s, "SEG-D"):
-    let clock = clockOfZero(s, vib)
+    let clock = headerClock(s, vib)
     w = openSeismicWriter(
       path,
       SegdOutputOptions(
