@@ -1,23 +1,41 @@
-## Dependency tool: the stand-in for Atlas where Atlas must not touch the checkouts.
+## Dependency tool for parseSSVIB: the stand-in for Atlas where Atlas must not touch the checkouts.
 ##
 ## `atlas.lock` is the source of truth. This tool reads it and keeps `deps/` and
-## `nim.cfg` in line with it. It changes the lock only when you run `add` or `regen`.
-## It never runs Atlas, and it never touches a directory that is a mount point of
-## this process (a dependency bind-mounted from a working copy).
+## `nim.cfg` in line with it. It only changes the lock when you run `add` or `regen`.
+## It never runs Atlas, and it **never touches a bind-mounted dependency**: a directory
+## that is a mount point of this process, such as a working copy with uncommitted work.
 ##
-## Usage, from the repository root (or with `--root:DIR` for another Atlas
-## project):
+## Usage, from the repository root (or with `--root:DIR` for another Atlas project):
 ##
 ##   nim r tools/deps.nim status   # each lock entry: locked vs checked-out commit, mounts, dirt
 ##   nim r tools/deps.nim sync     # clone or check out each unmounted entry at its locked commit
-##   nim r tools/deps.nim check    # nim.cfg matches the lock, paths exist, nimble copy current
+##   nim r tools/deps.nim check    # nim.cfg matches the lock, paths exist, nimble copy current,
+##                                 # every `requires` locked (transitively), every entry required
 ##   nim r tools/deps.nim regen    # rewrite nim.cfg's Atlas section and the lock's nimble copy
 ##   nim r tools/deps.nim add <git-url> [--ref:TAG|COMMIT] [--dir:NAME] [--path:SUBDIR] [--dry]
 ##
 ## `add` clones the package into `deps/`, pins its commit in the lock, adds its
 ## module path to the lock and `nim.cfg`, and lists the package's own `requires`
 ## that the lock does not have yet. Add those the same way (Atlas would have
-## resolved them for you; here you choose each version).
+## resolved them for you; here you choose each version). It clones into a
+## temporary `deps/.NAME.adding` and renames it into place only when the clone
+## and checkout worked. A directory left by an interrupted `add` (in place, no
+## lock entry) is reused by the same `add` when its origin is the same URL and
+## it has no local changes; anything else there is refused, untouched.
+##
+## Paths written to `nim.cfg` and the lock always use `/`, on every OS: Nim
+## reads `\` in a quoted `nim.cfg` string as an escape and stops parsing.
+##
+## `deps.unused` (in the root, tracked; optional) names requirements of LOCKED
+## packages that this project never builds, such as a GUI library's other
+## backends. `check` does not ask the lock for them. One per line, as the
+## package's nimble file writes the target (name or URL), with the reason:
+##
+##   imguin nimgl        # we draw with SDL3 only
+##
+## A line that no longer matches a requirement of that locked package fails
+## `check`, and so does one whose requirement is in the lock after all. The
+## project's own `requires` are never excused.
 
 import std/[algorithm, json, os, osproc, parseopt, sequtils, strutils]
 
@@ -55,6 +73,10 @@ proc readMounts(): seq[string] =
       let fields = line.split(' ')
       if fields.len > 4:
         result.add fields[4].replace("\\040", " ")
+
+func slashed(p: string): string =
+  ## `p` with `/` separators, as nim.cfg and the lock need them on every OS.
+  p.replace('\\', '/')
 
 proc isMounted(c: Ctx, dir: string): bool =
   (c.root / dir).normalizedPath in c.mounts
@@ -137,39 +159,182 @@ proc nimbleFile(root: string): string =
     if kind in {pcFile, pcLinkToFile} and f.endsWith(".nimble"):
       return f
 
-proc requiresOf(nimble: string): seq[string] =
-  ## The quoted strings of every `requires` statement (multi-line ones too).
-  if nimble.len == 0:
+proc ownNimble(c: Ctx): string =
+  ## The project's nimble file: the one the lock records when it records one (whether or not
+  ## it exists: another nimble file does not stand in for it), else the one in the root.
+  let recorded = c.lock{"nimbleFile", "filename"}.getStr
+  if recorded.len > 0:
+    c.root / recorded
+  else:
+    nimbleFile(c.root)
+
+type Requirement = object
+  text: string ## the quoted string, e.g. "winim >= 3.9 [extras]"
+  feature: string ## the `feature "name":` block it is in; "" when unconditional
+
+proc requirementsOf(nimble: string): seq[Requirement] =
+  ## Every `requires` string of a nimble file, with the feature block it is in. Lists that go
+  ## on over lines (a trailing comma, an open parenthesis) keep going over blank and
+  ## comment-only lines; `#` comments and `#[ ]#` blocks (nested, over lines) are skipped.
+  if nimble.len == 0 or not fileExists(nimble):
     return
-  var inRequires = false
+  var
+    inRequires = false
+    depth = 0 # open parentheses of the current requires
+    blockDepth = 0 # open #[ ]# comments
+    feature = ""
+    featureIndent = -1 # the indent of the `feature` line whose block we are in
   for raw in lines(nimble):
-    let line = raw.strip
-    if line.startsWith("requires"):
+    var code = "" # the line without comments; each string as ""
+    var strs: seq[string]
+    var cur = ""
+    var inString = false
+    var i = 0
+    while i < raw.len:
+      let ch = raw[i]
+      if blockDepth > 0:
+        if raw.continuesWith("]#", i):
+          dec blockDepth
+          inc i, 2
+        elif raw.continuesWith("#[", i):
+          inc blockDepth
+          inc i, 2
+        else:
+          inc i
+        continue
+      if inString:
+        if ch == '\\' and i + 1 < raw.len:
+          cur.add raw[i + 1]
+          inc i, 2
+          continue
+        if ch == '"':
+          inString = false
+          strs.add cur
+          cur = ""
+          code.add '"'
+        else:
+          cur.add ch
+        inc i
+        continue
+      if ch == '"':
+        inString = true
+        code.add '"'
+      elif ch == '#':
+        if raw.continuesWith("#[", i):
+          inc blockDepth
+          inc i, 2
+          continue
+        if raw.continuesWith("##[", i):
+          inc blockDepth
+          inc i, 3
+          continue
+        break # a line comment
+      else:
+        code.add ch
+      inc i
+    let line = code.strip
+    if line.len == 0:
+      continue # blank or only comment: changes nothing
+    let indent = code.len - code.strip(trailing = false).len
+    if featureIndent >= 0 and indent <= featureIndent:
+      feature = ""
+      featureIndent = -1
+    if line.startsWith("feature") and line.endsWith(":"):
+      feature =
+        if strs.len > 0:
+          strs[0]
+        else:
+          "?"
+      featureIndent = indent
+      inRequires = false
+      continue
+    if not inRequires and line.startsWith("requires"):
       inRequires = true
+      depth = 0
     if inRequires:
-      var rest = line
-      while true:
-        let a = rest.find('"')
-        if a < 0:
-          break
-        let b = rest.find('"', a + 1)
-        if b < 0:
-          break
-        result.add rest[a + 1 ..< b]
-        rest = rest[b + 1 .. ^1]
-      inRequires = line.endsWith(",") or line.endsWith("(")
+      for t in strs:
+        result.add Requirement(text: t, feature: feature)
+      depth += line.count('(') - line.count(')')
+      inRequires = depth > 0 or line.endsWith(",")
+
+proc featuresOf(req: string): seq[string] =
+  ## The features a requirement selects: "winim >= 3.9 [extras, gui]" → extras, gui.
+  let a = req.find('[')
+  let b = req.find(']', a + 1)
+  if a >= 0 and b > a:
+    for f in req[a + 1 ..< b].split(','):
+      if f.strip.len > 0:
+        result.add f.strip
+
+func aliasEnd(t: string): int =
+  ## The `:` of a forge alias ("gh:owner/name"), else -1.
+  let c = t.find(':')
+  if c > 0 and "://" notin t and not t.startsWith("git@") and
+      t[0 ..< c].allCharsInSet(Letters): c else: -1
+
+func isUrl(target: string): bool =
+  "://" in target or target.startsWith("git@") or target.aliasEnd > 0
+
+proc targetOf(req: string): string =
+  ## What a requirement names, without its version, pin or features: "https://github.com/a/foo
+  ## >= 1.0" → the URL; "bar#head" → "bar"; "git@github.com:a/foo" and "gh:a/foo" stay whole.
+  ## A tilde in a path such as "RUNNER~1" stays in the target.
+  result = req.strip
+  let tildeVersion = result.find("~=")
+  var stops = {' ', '\t', '>', '<', '=', '#', '^', '['}
+  if not result.isUrl:
+    stops.incl '@'
+  for i, ch in result:
+    if ch in stops or i == tildeVersion:
+      result.setLen(i)
+      break
 
 proc packageOf(req: string): string =
-  ## "https://github.com/a/foo >= 1.0" → "foo"; "bar#head" → "bar".
-  var name = req.strip
-  for sep in [" ", ">", "<", "=", "#", "@", "^", "~"]:
-    let i = name.find(sep)
-    if i > 0:
-      name = name[0 ..< i]
-  name = name.strip(chars = {'/'})
+  ## The final component of a path or URL, or the package name in "bar#head".
+  var name = targetOf(req).strip(chars = {'/', '\\'})
   if name.endsWith(".git"):
     name.setLen(name.len - 4)
-  name.rsplit('/', maxsplit = 1)[^1]
+  name.rsplit({'/', '\\', ':'}, maxsplit = 1)[^1]
+
+proc pinOf(req: string): string =
+  ## A full commit a requirement pins ("winim#<40 hex digits>"), lowercase; "" for none (a tag,
+  ## a branch or #head is not a pin).
+  let h = req.find('#')
+  if h < 0:
+    return
+  var t = req[h + 1 .. ^1]
+  for i, ch in t:
+    if ch in Whitespace or ch == '[':
+      t.setLen(i)
+      break
+  if t.len == 40 and t.allCharsInSet(HexDigits): t.toLowerAscii else: ""
+
+const forges = [("gh", "github.com"), ("gl", "gitlab.com")] # Atlas's forge aliases
+
+proc urlId(url: string): string =
+  ## A repository URL as host/owner/name, so the https, ssh, git@ and gh: forms compare equal.
+  ## An alias not known here keeps its `xx:` and so matches no lock URL.
+  result = url.strip
+  let a = result.aliasEnd
+  if a > 0:
+    let alias = result[0 ..< a].toLowerAscii
+    var host = alias & ":"
+    for (k, v) in forges:
+      if k == alias:
+        host = v & "/"
+    result = host & result[a + 1 .. ^1]
+  result = result.toLowerAscii
+  for scheme in ["https://", "http://", "ssh://", "git://"]:
+    if result.startsWith(scheme):
+      result = result[scheme.len .. ^1]
+  if result.startsWith("git@"):
+    result = result[4 .. ^1]
+    let colon = result.find(':')
+    if colon > 0 and (result.find('/') < 0 or colon < result.find('/')):
+      result[colon] = '/'
+  result = result.strip(leading = false, chars = {'/'})
+  if result.endsWith(".git"):
+    result.setLen(result.len - 4)
 
 func normName(s: string): string =
   ## Atlas-style directory name: lowercase, without a nim- prefix or -nim suffix.
@@ -181,12 +346,179 @@ func normName(s: string): string =
     if result.endsWith(p) and result.len > p.len:
       result.setLen(result.len - p.len)
 
-proc isLocked(c: Ctx, pkg: string): bool =
-  let want = pkg.normName
+proc lockKeyOf(c: Ctx, req: string): string =
+  ## The lock entry a requirement names; "" when none does. A URL must be the locked URL
+  ## (owner included: another owner's fork is another package); a bare name matches an entry's
+  ## key, URL name or directory.
+  let target = targetOf(req)
+  if target.isUrl:
+    for key, item in c.lock["items"]:
+      if urlId(item["url"].getStr) == urlId(target):
+        return key
+    return
+  let want = packageOf(target).normName
   for key, item in c.lock["items"]:
     if key.normName == want or packageOf(item["url"].getStr).normName == want or
         item.dirOf.lastPathPart.normName == want:
-      return true
+      return key
+
+proc isLocked(c: Ctx, req: string): bool =
+  c.lockKeyOf(req).len > 0
+
+proc isNim(req: string): bool =
+  ## The compiler itself: only the bare name ("nim >= 2.0"), not a repository called nim.
+  let t = targetOf(req)
+  not t.isUrl and t.toLowerAscii == "nim"
+
+const unusedName = "deps.unused"
+
+type Unused = object
+  pkg, target, text: string
+    ## the locked package, the requirement's target, the line as written
+  line: int
+  hit: bool ## matched a requirement in this check
+
+proc loadUnused(c: Ctx): seq[Unused] =
+  ## The lines of `deps.unused`: `<locked package> <requirement target>  # why`.
+  let f = c.root / unusedName
+  if not fileExists(f):
+    return
+  var n = 0
+  for raw in readFile(f).splitLines:
+    inc n
+    let parts = raw.split('#', maxsplit = 1)[0].splitWhitespace
+    if parts.len == 0:
+      continue
+    if parts.len != 2:
+      fail unusedName & " line " & $n & ": want `<package> <requirement>  # why`, got: " &
+        raw.strip
+    result.add Unused(pkg: parts[0], target: parts[1], text: raw.strip, line: n)
+
+proc sameTarget(a, b: string): bool =
+  ## Two requirements name the same package: URLs by host/owner/name, names Atlas-style.
+  let (ta, tb) = (targetOf(a), targetOf(b))
+  if ta.isUrl and tb.isUrl:
+    urlId(ta) == urlId(tb)
+  elif ta.isUrl or tb.isUrl:
+    false
+  else:
+    packageOf(ta).normName == packageOf(tb).normName
+
+proc unusedFor(unused: seq[Unused], owner, req: string): int =
+  ## The deps.unused line excusing `owner`'s requirement `req`; -1 for none (and always for
+  ## the project's own requirements: owner "").
+  if owner.len == 0:
+    return -1
+  for i, u in unused:
+    if u.pkg.normName == owner.normName and sameTarget(u.target, req):
+      return i
+  -1
+
+proc requiresAgree(c: Ctx): bool =
+  ## The nimble file's `requires` and the lock agree: every requirement is locked (a locked
+  ## package's own too, with the features asked of it), an explicit commit pin is the locked
+  ## commit, and every lock entry is required. Prints every problem.
+  var ok = true
+  let own = c.ownNimble
+  if own.len == 0:
+    return true
+  if not fileExists(own):
+    echo "the lock records ",
+      own.lastPathPart, " but there is no such file: its requires ",
+      "cannot be checked (restore it; after a rename, deps regen)"
+    return false
+  var done: seq[(string, string)]
+    # (lock key, feature) whose requirements were read; "" = none
+  var todo: seq[(string, seq[string])]
+  var unused = c.loadUnused
+  var excused = 0
+  proc need(who, owner: string, reqs: seq[Requirement]) =
+    ## `owner`: the lock key of the package whose requirements these are; "" for the project.
+    for r in reqs:
+      if r.text.isNim:
+        continue
+      let key = c.lockKeyOf(r.text)
+      let u = unused.unusedFor(owner, r.text)
+      if u >= 0:
+        unused[u].hit = true
+        if key.len > 0:
+          echo unusedName,
+            " line ",
+            unused[u].line,
+            " (",
+            unused[u].text,
+            "): ",
+            key,
+            " is in the lock after all: remove the line"
+          ok = false
+      if key.len == 0:
+        if u >= 0:
+          inc excused
+          continue
+        echo who,
+          " requires ",
+          r.text,
+          " but the lock has no ",
+          targetOf(r.text),
+          (
+            if owner.len > 0:
+            " (fix: deps add <git-url> --ref:<tag>, or if this project never " &
+              "builds it, a line `" & owner & " " & targetOf(r.text) & "  # why` in " &
+              unusedName & ")"
+            else: " (fix: deps add <git-url> --ref:<tag>)"
+          )
+        ok = false
+        continue
+      let pin = pinOf(r.text)
+      let locked = c.lock["items"][key]["commit"].getStr.toLowerAscii
+      if pin.len > 0 and pin != locked:
+        echo who,
+          " requires ", r.text, " but the lock has ", key, " at ", locked,
+          " (fix: move the lock to that commit and deps sync, or change the requirement)"
+        ok = false
+      todo.add (key, @[""] & featuresOf(r.text))
+
+  need(own.lastPathPart, "", requirementsOf(own).filterIt(it.feature.len == 0))
+  var unread = false # a locked checkout is missing: its requirements are unknown
+  while todo.len > 0:
+    let (key, features) = todo.pop
+    let fresh = features.filterIt((key, it) notin done)
+    if fresh.len == 0:
+      continue
+    for f in fresh:
+      done.add (key, f)
+    let dir = c.root / c.lock["items"][key].dirOf
+    if not dirExists(dir):
+      unread = true
+      continue
+    let theirs = nimbleFile(dir)
+    need(
+      key & " (" & theirs.lastPathPart & ")",
+      key,
+      requirementsOf(theirs).filterIt(it.feature in fresh),
+    )
+  if unread:
+    return ok # "missing path" already failed; deps sync, then check again
+  for u in unused:
+    if not u.hit:
+      echo unusedName,
+        " line ", u.line, " (", u.text, "): ", u.pkg, " is not in the lock or ",
+        "does not require ", u.target, ": remove the line"
+      ok = false
+  if excused > 0 and ok:
+    echo "deps: ",
+      excused, " requirement(s) of locked packages left out, as ", unusedName, " says"
+  for key, item in c.lock["items"]:
+    if not done.anyIt(it[0] == key):
+      echo "entry ",
+        key,
+        " is in the lock but nothing requires it: add `requires \"",
+        item["url"].getStr,
+        " >= <version>\"` to ",
+        own.lastPathPart,
+        " if the code imports it, else remove it from the lock"
+      ok = false
+  ok
 
 # ------------------------------------------------------------------ commands --
 
@@ -239,8 +571,8 @@ proc sync(c: Ctx) =
     echo "moved ", key, " ", head[0 ..< 10], " -> ", commit[0 ..< 10]
 
 proc nimbleCopyCurrent(c: Ctx): bool =
-  let f = nimbleFile(c.root)
-  if f.len == 0 or not c.lock.hasKey("nimbleFile"):
+  let f = c.ownNimble
+  if f.len == 0 or not fileExists(f) or not c.lock.hasKey("nimbleFile"):
     return true
   let copy = c.lock["nimbleFile"]["content"].getElems.mapIt(it.getStr)
   readFile(f).split('\n') == copy
@@ -253,6 +585,11 @@ proc check(c: Ctx): bool =
     result = false
   for p in c.pathLines:
     let dir = p["--path:".len .. ^1].strip(chars = {'"'})
+    if '\\' in dir:
+      echo "path ",
+        dir,
+        " uses \\ (Nim stops reading nim.cfg there): write it with / in the lock's nimcfg, then deps regen"
+      result = false
     if not dirExists(c.root / dir):
       echo "missing path ", dir, " (fix: deps sync)"
       result = false
@@ -264,12 +601,19 @@ proc check(c: Ctx): bool =
   if not c.nimbleCopyCurrent:
     echo "the lock's nimbleFile.content is stale (fix: deps regen)"
     result = false
+  if not c.requiresAgree:
+    result = false
   if result:
-    echo "deps: lock, nim.cfg and deps/ agree"
+    echo "deps: lock, nim.cfg, the nimble requires and deps/ agree"
 
 proc regen(c: var Ctx) =
   c.writeCfg
-  let f = nimbleFile(c.root)
+  # The recorded nimble file, else the one there now (after a rename).
+  let f =
+    if fileExists(c.ownNimble):
+      c.ownNimble
+    else:
+      nimbleFile(c.root)
   if f.len > 0:
     c.lock["nimbleFile"] =
       %*{"filename": f.lastPathPart, "content": readFile(f).split('\n')}
@@ -280,14 +624,48 @@ proc add(c: var Ctx, url, gitRef, dirArg, pathArg: string, dry: bool) =
   let key = packageOf(url)
   if c.lock["items"].hasKey(key):
     fail key & " is already in the lock; edit its commit by hand, then deps sync"
-  let dir = "deps" / (if dirArg.len > 0: dirArg else: key.normName)
+  let name = (if dirArg.len > 0: dirArg else: key.normName).slashed.strip(chars = {'/'})
+  let dir = "deps/" & name
   let abs = c.root / dir
   if c.isMounted(dir):
     fail dir & " is a bind mount"
+  var reused = false
   if dirExists(abs) and toSeq(walkDir(abs)).len > 0:
-    fail dir & " already exists"
-  discard gitOrFail("clone", "-q", url, abs)
-  if gitRef.len > 0:
+    # Left by an add that stopped before writing the lock? Reuse it only when it is
+    # plainly that: a git checkout of this URL with no local changes. Never remove it.
+    let isRepo = dirExists(abs / ".git") or fileExists(abs / ".git")
+    let origin =
+      if isRepo:
+        git("-C", abs, "remote", "get-url", "origin").output
+      else:
+        ""
+    let clean = isRepo and git("-C", abs, "status", "--porcelain").output.len == 0
+    if not (isRepo and origin == url and clean):
+      fail dir & " already exists and is not in the lock" & (
+        if not isRepo: " (not a git checkout)"
+        elif origin != url: " (its origin is " & origin & ", not " & url & ")"
+        else: " (it has local changes)"
+      ) & ". Nothing was changed. Keep it with `mv " & dir & " " & dir &
+        ".old`, or use another " & "--dir:NAME, then run this add again."
+    reused = true
+    echo "reuse ", dir, " (a clone of ", url, " not yet in the lock)"
+  else:
+    # Clone beside the target and rename it into place only when everything worked, so a
+    # failed clone or checkout leaves no half-made deps/NAME behind.
+    let tmp = c.root / "deps" / ("." & name & ".adding")
+    if dirExists(tmp):
+      removeDir(tmp) # our own leftover from an earlier failed add
+    proc step(args: varargs[string]) =
+      let (output, code) = git(args)
+      if code != 0:
+        removeDir(tmp)
+        fail "git " & args.toSeq.join(" ") & " failed (nothing was changed):\n" & output
+
+    step("clone", "-q", url, tmp)
+    if gitRef.len > 0:
+      step("-C", tmp, "checkout", "-q", "--detach", gitRef)
+    moveDir(tmp, abs)
+  if reused and gitRef.len > 0:
     discard gitOrFail("-C", abs, "checkout", "-q", "--detach", gitRef)
   let commit = gitOrFail("-C", abs, "rev-parse", "HEAD")
   let tag = git("-C", abs, "describe", "--tags", "--exact-match").output
@@ -301,9 +679,10 @@ proc add(c: var Ctx, url, gitRef, dirArg, pathArg: string, dry: bool) =
         sub = s.split('=', 1)[1].strip.strip(chars = {'"'})
   if sub.len == 0 and toSeq(walkFiles(abs / "src" / "*.nim")).len > 0:
     sub = "src"
+  sub = sub.slashed.strip(chars = {'/'})
   let modPath =
     if sub.len > 0 and sub != ".":
-      dir / sub
+      dir & "/" & sub
     else:
       dir
   echo "add   ",
@@ -318,21 +697,32 @@ proc add(c: var Ctx, url, gitRef, dirArg, pathArg: string, dry: bool) =
     modPath,
     "\""
   var missing: seq[string]
-  for req in requiresOf(nimble):
-    let pkg = packageOf(req)
-    if pkg.toLowerAscii == "nim":
+  for r in requirementsOf(nimble):
+    let req = r.text
+    if r.feature.len > 0 or req.isNim:
       continue
-    if c.isLocked(pkg) or pkg.normName == key.normName:
+    let pkg = packageOf(req)
+    let itself =
+      if targetOf(req).isUrl:
+        urlId(targetOf(req)) == urlId(url)
+      else:
+        pkg.normName == key.normName
+    if c.isLocked(req) or itself:
       echo "      requires ", req, "  (in the lock)"
+    elif c.loadUnused.unusedFor(key, req) >= 0:
+      echo "      requires ", req, "  (never built here: ", unusedName, ")"
     else:
       echo "      requires ", req, "  NOT IN THE LOCK"
       missing.add pkg
   if dry:
-    removeDir(abs)
-    echo "deps: dry run, nothing written (clone removed)"
+    if reused:
+      echo "deps: dry run, nothing written (", dir, " kept: it was there before)"
+    else:
+      removeDir(abs)
+      echo "deps: dry run, nothing written (clone removed)"
     return
   c.lock["items"][key] =
-    %*{"dir": "$deps/" & dir.lastPathPart, "url": url, "commit": commit, "version": ""}
+    %*{"dir": "$deps/" & name, "url": url, "commit": commit, "version": ""}
   c.setPathLines(c.pathLines & ("--path:\"" & modPath & "\""))
   c.saveLock
   c.writeCfg
