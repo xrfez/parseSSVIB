@@ -84,6 +84,49 @@ type CloseDiagnostics = object of IOError
 func positive(v: float64): bool =
   v > 0 and v < Inf
 
+proc checkScale(s: VibShot, opts: VibWriteOptions) =
+  ## Refuses a shot that lacks a constant or a weight the chosen units need. It tries
+  ## every `scaleOf` that `factorsOf` (traceplan.nim) will call, so that a missing
+  ## constant is a `VibWriteError` in words and never a bare `ValueError` from the
+  ## middle of a write: who adds a `scaleOf` there adds it here.
+  if opts.externalConverter or opts.units == vuPhysical:
+    try:
+      for c in VibChannel:
+        if opts.externalConverter or c in opts.channels:
+          discard scaleOf(s, c, opts.scale, opts.force or opts.externalConverter)
+    except ValueError as e:
+      fail(
+        s,
+        e.msg & " (needed for " & (
+          if opts.externalConverter:
+            "the external converter's traces"
+          else: "physical units"
+        ) & ")",
+      )
+  if opts.units == vuCounts and not opts.externalConverter:
+    for which in opts.groundForce:
+      let (wb, wm) = (float64(s.header.baseplateLb), float64(s.header.massLb))
+      if not positive(wb) or not positive(wm):
+        fail(
+          s,
+          "the header's weights are " & $wb & " and " & $wm & " lb: the " &
+            "ground force of set " & $which &
+            " cannot be computed (set groundForce = {} to " & "write without it)",
+        )
+  if opts.units == vuPhysical and not opts.externalConverter and opts.groundForce != {}:
+    try:
+      for which in opts.groundForce:
+        discard scaleOf(
+          s, (if which == vsA: vcBaseplateA else: vcBaseplateB), opts.scale, true
+        )
+        discard scaleOf(s, (if which == vsA: vcMassA else: vcMassB), opts.scale, true)
+    except ValueError as e:
+      fail(
+        s,
+        e.msg &
+          " (needed for the ground force in pounds-force; set groundForce = {} to write without it)",
+      )
+
 proc checkOptions(s: VibShot, opts: VibWriteOptions, segd: bool, major = 1) =
   ## Everything that makes a shot or the options unwritable, said in our words.
   if s.len == 0:
@@ -150,43 +193,7 @@ proc checkOptions(s: VibShot, opts: VibWriteOptions, segd: bool, major = 1) =
         "the converter's cut of " & $opts.converterCut & " frames is not " &
           "between 0 and the shot's " & $(s.len - 1) & " frames",
       )
-  if opts.externalConverter or opts.units == vuPhysical:
-    try:
-      for c in VibChannel:
-        if opts.externalConverter or c in opts.channels:
-          discard scaleOf(s, c, opts.scale, opts.force or opts.externalConverter)
-    except ValueError as e:
-      fail(
-        s,
-        e.msg & " (needed for " & (
-          if opts.externalConverter:
-            "the external converter's traces"
-          else: "physical units"
-        ) & ")",
-      )
-  if opts.units == vuCounts and not opts.externalConverter:
-    for which in opts.groundForce:
-      let (wb, wm) = (float64(s.header.baseplateLb), float64(s.header.massLb))
-      if not positive(wb) or not positive(wm):
-        fail(
-          s,
-          "the header's weights are " & $wb & " and " & $wm & " lb: the " &
-            "ground force of set " & $which &
-            " cannot be computed (set groundForce = {} to " & "write without it)",
-        )
-  if opts.units == vuPhysical and not opts.externalConverter and opts.groundForce != {}:
-    try:
-      for which in opts.groundForce:
-        discard scaleOf(
-          s, (if which == vsA: vcBaseplateA else: vcBaseplateB), opts.scale, true
-        )
-        discard scaleOf(s, (if which == vsA: vcMassA else: vcMassB), opts.scale, true)
-    except ValueError as e:
-      fail(
-        s,
-        e.msg &
-          " (needed for the ground force in pounds-force; set groundForce = {} to write without it)",
-      )
+  checkScale(s, opts)
   if plan(s, opts, segd).len == 0:
     fail(s, "no trace is chosen: channels, cycle values and ground forces are empty")
   if segd:
