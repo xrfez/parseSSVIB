@@ -16,8 +16,8 @@ on:
 permissions:
   contents: read
 
-# One run per branch or pull request at a time. A newer push waits instead of cancelling the run
-# still going, so that every run ends and says something.
+# One run per branch or pull request at a time. A newer push does not cancel the run still going,
+# which always ends; of the runs waiting, only the newest is kept.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false

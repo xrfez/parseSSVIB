@@ -12,6 +12,9 @@ clang for the libFuzzer target. CI builds it and runs the tests in it; to work i
 
 1. Copy this folder to `.devcontainer/` at the repository's root:
    `cp -r contrib/devcontainer .devcontainer`
+
+   The copy is yours: Git shows it as untracked, so leave it out of your commits.
+
 2. Open the repository and choose "Reopen in Container".
 
 ## With Docker alone
