@@ -827,9 +827,8 @@ proc main*() =
     )
     doAssertRaises(VibWriteError):
       d.addShotBlock(s)
-    doAssertRaises( # nothing was written
-      ValueError
-    ):
+    # nothing was written
+    doAssertRaises(ValueError):
       discard d.close()
 
   block serials:

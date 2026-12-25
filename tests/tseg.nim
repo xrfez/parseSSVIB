@@ -988,9 +988,8 @@ proc main*() =
     doAssert f.headerValue(0, "ext1", "nanoseconds") == "789000000"
     f.close()
     var w3 = openSeismicWriter(dir / "rev1b.sgy", rev1)
-    doAssertRaises( # asking for the extension a Rev 1 file has not got
-      VibWriteError
-    ):
+    # asking for the extension a Rev 1 file has not got
+    doAssertRaises(VibWriteError):
       w3.writeSegyTraces(known, extHeader = true)
     discard w3.close()
 

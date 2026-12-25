@@ -178,7 +178,7 @@ nim test            # every tests/t*.nim, one process each (debug)
 nim testRelease     # the same in -d:release and -d:danger
 nim bench           # decoder speed on synthetic files
 nim docs            # API docs into htmldocs/
-nim fmt             # format every Nim file with nph (tests/tformat.nim checks it)
+nim fmt             # format every Nim file in src, tests, bench and tools with nph (tests/tformat.nim checks it)
 ```
 
 The tests use synthetic files written by `tests/vibsynth.nim` with made-up numbers: the

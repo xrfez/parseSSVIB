@@ -1,6 +1,6 @@
-## Guard test: every Nim file is formatted as `nim fmt` leaves it (nph). It only checks and never
-## writes: fix a failure with `nim fmt`. nph 0.7 cannot read syntax new in Nim 2.4: name such a
-## file under `extend-exclude` in `.nph.toml`.
+## Guard test: every Nim file in src, tests, bench and tools is formatted as `nim fmt` leaves it
+## (nph). It only checks and never writes: fix a failure with `nim fmt`.
+## Seen to fail: with one unformatted line in a file of bench/.
 
 import std/[os, osproc, strutils]
 

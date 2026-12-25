@@ -20,7 +20,7 @@ task bench, "Files per second and MB/s of the decoder on synthetic files (releas
 task docs, "Generate HTML documentation into htmldocs/":
   selfExec "doc --project --outdir:htmldocs src/parseSSVIB.nim"
 
-task fmt, "Format every Nim file with nph (only when no one is editing them)":
+task fmt, "Format every Nim file in src, tests, bench and tools with nph (when no one edits them)":
   exec "nph src tests bench tools"
 
 const depsTool = "r --hints:off --warnings:off tools/deps.nim "

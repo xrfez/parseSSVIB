@@ -455,9 +455,8 @@ proc main*() =
     for size in [-3_000_000_000'i64, -1'i64, low(int64), 0'i64]:
       doAssertRaises(VibFormatError):
         discard parseVibInfo(head, size)
-    doAssertRaises( # a head shorter than the size needs
-      ValueError
-    ):
+    # a head shorter than the size needs
+    doAssertRaises(ValueError):
       discard parseVibInfo(head[0 ..< 10], 1000'i64)
     doAssertRaises(VibFormatError):
       discard parseVibInfo(head, high(int64))
