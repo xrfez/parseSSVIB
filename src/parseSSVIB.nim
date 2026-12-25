@@ -11,7 +11,8 @@
 ## physical values with constants the caller gives.
 ##
 ## The decoder (`parseSSVIB/decode`, `types`, `sweep`, `units`) needs only the
-## standard library; only `parseSSVIB/toseg` imports parseSEG.
+## standard library; only `parseSSVIB/toseg` and the module it is made of,
+## `parseSSVIB/traceplan`, import parseSEG.
 
 import parseSSVIB/[types, sweep, decode, units, toseg]
 export types, sweep, decode, units, toseg

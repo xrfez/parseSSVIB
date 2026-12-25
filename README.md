@@ -31,7 +31,8 @@ no option flips or aligns a sign. A ground force here is computed, and is named 
 computed and by its formula.
 
 - `parseSSVIB/decode`, `types`, `sweep` and `units` need only the standard library.
-  `parseSSVIB/toseg` is the only module that imports parseSEG.
+  parseSEG is imported only by `parseSSVIB/toseg` and by `parseSSVIB/traceplan`, a part
+  of it that is not for callers.
 - The decoder refuses any byte string that is not a signature record with a
   `VibFormatError` that says what is wrong. It never raises a `Defect`, never reads
   outside its input and sizes its allocation from the input's length: the file states no

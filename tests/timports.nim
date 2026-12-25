@@ -1,19 +1,27 @@
 ## The package must be able to live in a repository of its own, and its decoder must
 ## need only the standard library: every module under `src/` imports only `std/...`
-## and its own modules; parseSEG only in `toseg.nim`; `toseg.nim` only from the
-## umbrella module `parseSSVIB.nim`; the umbrella module itself from nowhere in the
-## package.
+## and its own modules; parseSEG only on the SEG side, which is `toseg.nim` and the
+## modules it is made of (`tosegParts`); those only from each other, `toseg.nim` and the
+## umbrella module `parseSSVIB.nim`; `toseg.nim` only from the umbrella module; the
+## umbrella module itself from nowhere in the package.
 ##
 ## Seen to fail: with `import ../ui/imgui/app` planted in `decode.nim`, `packageImports`
 ## names it.
 ## Also seen to fail: with `import std/math; import parseSEG` planted in `units.nim`,
 ## `packageImports` and `decoderStandalone` name it.
+## Also seen to fail, each: with `traceplan.nim` not among
+## `tosegParts`, its import of parseSEG is refused; with the rule about who may import the
+## parts left out, `decode.nim` gets away with `import ./traceplan`; with that rule
+## naming the umbrella module only, `toseg.nim` may not import it; with the rule about
+## `toseg` widened to the parts, `traceplan.nim` gets away with `import ./toseg`.
 
 import std/[os, osproc, strutils, sequtils]
 
 const
   srcDir = currentSourcePath().parentDir.parentDir / "src"
-  segModule = "toseg.nim" ## the one module that may import parseSEG
+  segModule = "toseg.nim" ## the writers: imports parseSEG and its own parts
+  tosegParts = ["traceplan.nim"]
+    ## the modules `toseg` is made of: they may import parseSEG as well
   umbrella = "parseSSVIB.nim" ## the one module that may import `toseg`
 
 proc startsStatement(s: string): bool =
@@ -80,15 +88,18 @@ proc moduleNames(text: string): seq[string] =
 
 proc problems(file, text: string): seq[string] =
   ## The imports of module `file` (a file name) that the package's rules forbid.
+  let segSide = file == segModule or file in tosegParts
   for imp in moduleNames(text):
     let name = imp.replace('\\', '/')
     let base = name.split('/')[^1]
     let own = name.startsWith("parseSSVIB/") or name.startsWith("./")
     let seg = name == "parseSEG" or name.startsWith("parseSEG/")
-    var ok = own or name.startsWith("std/") or (seg and file == segModule)
+    var ok = own or name.startsWith("std/") or (seg and segSide)
     if ".." in name.split('/'): # a path that climbs out of the package's folders
       ok = false
     if base == "toseg" and file != umbrella:
+      ok = false
+    if base & ".nim" in tosegParts and not (segSide or file == umbrella):
       ok = false
     if name == "parseSSVIB" or name.endsWith("/parseSSVIB"):
       ok = false
@@ -114,7 +125,7 @@ proc main*() =
     doAssert found.len == 5, $found # ../ui, parseSEG here, strutils, imguin, ../x
     doAssert found.anyIt("parseSEG/model/keytypes" in it) and
       found.anyIt("strutils" in it)
-    # parseSEG is for toseg.nim only; std groups and own modules are fine
+    # parseSEG is for the SEG side only; std groups and own modules are fine
     doAssert problems(
       "toseg.nim",
       "import std/[math, strutils]\nimport parseSEG\n" &
@@ -131,6 +142,20 @@ proc main*() =
       "parseSSVIB.nim",
       "import parseSSVIB/[types, sweep, decode, units, toseg]\n" & "export types\n",
     ).len == 0
+    # a part of toseg imports parseSEG, and only the SEG side and the umbrella import it
+    doAssert problems(
+      "traceplan.nim",
+      "import std/math\nimport parseSEG\nimport ./[decode, types, units]\n",
+    ).len == 0
+    doAssert problems("toseg.nim", "import ./[decode, traceplan, types]\n").len == 0
+    doAssert problems("parseSSVIB.nim", "import parseSSVIB/traceplan\n").len == 0
+    for file in ["types.nim", "sweep.nim", "decode.nim", "units.nim"]:
+      for planted in [
+        "import ./traceplan", "import parseSSVIB/traceplan",
+        "import ./[types, traceplan as tp]", "from ./traceplan import plan",
+      ]:
+        doAssert problems(file, planted & "\n").len == 1, file & ": " & planted
+    doAssert problems("traceplan.nim", "import ./toseg\n").len == 1
     # the umbrella module is imported by none of them
     doAssert problems("decode.nim", "import parseSSVIB\n").len == 1
     doAssert problems("decode.nim", "include ../parseSSVIB\n").len == 1
