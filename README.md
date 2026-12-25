@@ -3,6 +3,7 @@
 Reads the `.vib` signature files a vibrator controller writes for each sweep, finds the trigger
 in them, and writes them as SEG-Y or SEG-D. A Nim library, built on
 [parseSEG](https://github.com/xrfez/parseSEG).
+It runs on Linux and Windows. It does not read `.dat` files.
 
 - **Nothing is guessed in silence.** The file does not say its sample interval, its trigger or
   what a count is worth. Each is [a choice you can make](docs/limits.md#what-the-file-does-not-say),
@@ -47,7 +48,7 @@ for path in commandLineParams():
   let shot = readVib(path)
   echo shot.start, ", ", shot.len, " frames"
   echo "trigger at frame ", shot.triggerFrame, " +- ", shot.triggerSigmaFrames
-  echo shot.writeSegyTo("out", serial = 42) # t = 0 at the trigger
+  echo shot.writeSegyTo("out", serial = 42) # t = 0 at the trigger; fails if the file exists
 ```
 
 Run with a synthetic file, it prints:

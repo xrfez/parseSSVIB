@@ -146,13 +146,17 @@ How exactly each format holds the two times:
 | up to 327.67 ms | 0.01 ms | 0.005 ms | up to 655 |
 | up to 3276.7 ms | 0.1 ms | 0.05 ms (0.1 frame) | up to 6553 |
 | up to 32767 ms | 1 ms | 0.5 ms (1 frame) | up to 65534 |
+| up to 327670 ms | 10 ms | 5 ms (10 frames) | up to 655340 |
 
 The [shot block](#the-shot-block) holds the trigger frame and the time of sample 0 as `float64`.
 The SEG-Y text header holds the trigger frame to three decimals and says where it came from.
 
-**Clock time.** It is the trigger time when you gave it with `setTrigger`; with `vaRecord` and a
-known trigger frame, that time minus the pre-trigger. Otherwise it is the second the recording
-began, and the text header says so.
+**Clock time.** It is the time of t = 0. It is the trigger time only when you gave that with
+`setTrigger` and the shot has a trigger frame, estimated or given; with `vaRecord` it is then the
+trigger time minus the pre-trigger. Without a frame (a pulse, a sweep that is not linear,
+`findTrigger = false`) t = 0 is the first frame and the clock time stays the second the recording
+began, also when you gave a trigger time, though the file name then carries the trigger time. Give
+the frame too: `setTrigger(shot, time, frame)`.
 
 ## SEG-Y Rev 0
 
@@ -207,7 +211,10 @@ for path in commandLineParams():
   let written = path.changeFileExt("block.sgy")
   readVib(path).writeSegy(written)
   var f = openSeismic(written)
-  for shot in maps.decodeVendorAreas(f.index.segy, log):
+  let decoded = maps.decodeVendorAreas(f.index.segy, log)
+  if decoded.len == 0:
+    echo "no vendor map found: set PARSESEG_VENDOR_PATH"
+  for shot in decoded:
     echo shot.name
     for field in ["record", "triggerFrame", "baseplateLb", "traceCode[0]"]:
       if field in shot: # a value that was not given is left out

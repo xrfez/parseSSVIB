@@ -9,7 +9,7 @@ Nothing here is guessed in silence: each is a default you can change.
 | Sample interval | 500 us, that of every file seen | `sampleIntervalUs` of the readers |
 | Trigger | [estimated from the reference](guide/read-a-file.md#the-trigger) | `findTrigger = false`, `setTrigger(shot, time, frame)` |
 | Time axis | [t = 0 at the trigger](guide/write-segy-segd.md#the-time-axis) | `VibWriteOptions.timeAxis = vaRecord` |
-| Clock time | the second the recording began | `setTrigger` with the exact trigger time |
+| Clock time (the time of t = 0) | the second the recording began | `setTrigger` with the exact trigger time, on a shot that has a [trigger frame](guide/write-segy-segd.md#the-time-axis) |
 | Controller serial | none | `serial` of `writeSegyTo` and `writeSegdTo`; `VibWriteOptions.controllerSerial` for the path forms |
 | File name | [serial, start second, `_vib`](guide/write-segy-segd.md#into-a-folder-under-a-name-made-for-you) | `writeSegy` and `writeSegd` take any path |
 | Record number | the number of a `NNNN.VIB` file name, else 1 | `VibWriteOptions.record` |
@@ -61,7 +61,8 @@ holds the byte where the problem is, or -1.
 | the header's weights are ... | `groundForce = {}` writes the file without the ground force |
 | the sample interval ... is not a whole number of microseconds | write SEG-Y Rev 2 instead of SEG-D |
 | the record number ... is above ... | SEG-D holds up to 16777215, SEG-Y up to 2147483647: give `record` |
-| does not fit the 32 bits of the shot block | a smaller number, or `vendorLayout = false` |
+| is not -1 or between 0 and 4294967294, which the shot block holds | a number in that range, or `vendorLayout = false` |
+| the trigger time ... does not fit the shot block | check `shot.trigger`, or `vendorLayout = false` |
 | cannot be written as SEG-Y (or SEG-D): ... | parseSEG refused it; the rest is its reason |
 
 ## Common mistakes
@@ -71,6 +72,15 @@ holds the byte where the problem is, or -1.
 ```nim fragment
 let t0 = posixTime(shot.start)       # wrong: 0.30 to 1.41 s early in the files seen
 shot.setTrigger(timeFromTheDatFile)  # right: then shot.trigger is the trigger
+```
+
+**Giving a trigger time to a shot without a trigger frame.** A pulse, a sweep that is not linear
+and `findTrigger = false` leave no frame. t = 0 stays the first frame, and the file's clock time
+the second the recording began, though its name carries your time.
+
+```nim fragment
+shot.setTrigger(t)        # wrong without a frame: the clock time is still shot.start
+shot.setTrigger(t, frame) # right: t = 0 and the clock time are the trigger
 ```
 
 **Using the trigger without asking whether there is one.** Without an estimate `triggerFrame` is

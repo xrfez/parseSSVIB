@@ -15,8 +15,8 @@ for path in commandLineParams():
     echo path.extractFilename, "  ", info.start, "  ", info.frames, " frames"
     if not info.complete:
       echo "  ", info.incompleteWhy
-  except VibFormatError as e:
-    echo path.extractFilename, "  ", e.msg
+  except VibFormatError, IOError:
+    echo path.extractFilename, "  ", getCurrentExceptionMsg()
 ```
 
 ```text
