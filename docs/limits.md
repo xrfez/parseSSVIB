@@ -65,7 +65,7 @@ holds the byte where the problem is, or -1.
 | the trigger time ... does not fit the shot block | check `shot.trigger`, or `vendorLayout = false` |
 | no trace is chosen: channels, cycle values and ground forces are empty | choose at least one of `channels`, `cycleValues` or `groundForce` |
 | the shot holds no samples | give a shot that has frames |
-| the sample interval ... us is above 65535.0, the most a SEG-Y interval field holds | check `sampleIntervalUs`: SEG-Y holds at most 65535 us, SEG-D has no such limit |
+| the sample interval ... us is above 65535.0, the most a SEG-Y interval field holds | check `sampleIntervalUs` (500 us in every file seen); neither SEG-Y nor SEG-D is written above 65535 us, though the message names SEG-Y only |
 | the record number ... is negative | give `record` 0 or more, or -1 for the number of the file name |
 | the external converter's traces are SEG-Y Rev 1 only: its trace codes 28 to 36 mean ... in Rev 2 | `revision` Rev 1 for `writeSegy`, or `externalConverter = false` |
 | the external converter's traces are SEG-Y Rev 1 only: its trace codes mean something else in SEG-D | write SEG-Y Rev 1 instead of SEG-D, or `externalConverter = false` |
