@@ -4,13 +4,16 @@
 ## `nim.cfg` in line with it. It only changes the lock when you run `add` or `regen`.
 ## It never runs Atlas, and it **never touches a bind-mounted dependency**: a directory
 ## that is a mount point of this process, such as a working copy with uncommitted work.
+## A symbolic link in `deps/` is somebody's repository too: `sync` leaves it alone.
 ##
 ## Usage, from the repository root (or with `--root:DIR` for another Atlas project):
 ##
 ##   nim r tools/deps.nim status   # each lock entry: locked vs checked-out commit, mounts, dirt
 ##   nim r tools/deps.nim sync     # clone or check out each unmounted entry at its locked commit
 ##   nim r tools/deps.nim check    # nim.cfg matches the lock, paths exist, nimble copy current,
-##                                 # every `requires` locked (transitively), every entry required
+##                                 # every `requires` locked (transitively), every entry required;
+##                                 # names each checkout that is not at its locked commit (no failure:
+##                                 # a merge that moves the lock is checked before anybody can sync)
 ##   nim r tools/deps.nim regen    # rewrite nim.cfg's Atlas section and the lock's nimble copy
 ##   nim r tools/deps.nim add <git-url> [--ref:TAG|COMMIT] [--dir:NAME] [--path:SUBDIR] [--dry]
 ##
@@ -80,6 +83,10 @@ func slashed(p: string): string =
 
 proc isMounted(c: Ctx, dir: string): bool =
   (c.root / dir).normalizedPath in c.mounts
+
+proc isRepo(dir: string): bool =
+  ## A checkout with a `.git` of its own; a copy without one has no commit to compare.
+  dirExists(dir / ".git") or fileExists(dir / ".git")
 
 proc dirOf(item: JsonNode): string =
   ## The entry's checkout directory, relative to the project root.
@@ -529,7 +536,7 @@ proc status(c: Ctx) =
     var line =
       key.alignLeft(16) & " " & dir.alignLeft(24) & " lock " &
       locked[0 ..< min(10, locked.len)]
-    if not dirExists(c.root / dir / ".git") and not fileExists(c.root / dir / ".git"):
+    if not isRepo(c.root / dir):
       line.add "  MISSING (run sync)"
     else:
       let head = gitOrFail("-C", c.root / dir, "rev-parse", "HEAD")
@@ -540,6 +547,8 @@ proc status(c: Ctx) =
           (if branch.len > 0: ", branch " & branch else: "") & "]"
       elif head != locked:
         line.add "  MISMATCH (run sync)"
+      if symlinkExists(c.root / dir):
+        line.add "  [LINK: sync leaves it]"
       if git("-C", c.root / dir, "status", "--porcelain").output.len > 0:
         line.add "  [dirty]"
     echo line
@@ -553,7 +562,10 @@ proc sync(c: Ctx) =
     if c.isMounted(dir):
       echo "skip  ", key, ": ", dir, " is a bind mount (the real repository)"
       continue
-    if not dirExists(abs / ".git") and not fileExists(abs / ".git"):
+    if symlinkExists(abs):
+      echo "skip  ", key, ": ", dir, " is a symbolic link (somebody's repository)"
+      continue
+    if not isRepo(abs):
       if dirExists(abs) and toSeq(walkDir(abs)).len > 0:
         fail dir & " exists, is not empty and is not a git checkout; move it away first"
       echo "clone ", key, " -> ", dir
@@ -603,8 +615,28 @@ proc check(c: Ctx): bool =
     result = false
   if not c.requiresAgree:
     result = false
+  var elsewhere, compared = 0
+  for key, item in c.lock["items"]:
+    let dir = item.dirOf
+    if c.isMounted(dir) or not isRepo(c.root / dir):
+      continue
+    let (head, code) = git("-C", c.root / dir, "rev-parse", "HEAD")
+    inc compared
+    if code != 0 or cmpIgnoreCase(head, item["commit"].getStr) != 0:
+      inc elsewhere
+      echo "note: ",
+        dir,
+        " is at ",
+        (if code == 0: head[0 ..< min(10, head.len)] else: "no commit"),
+        ", the lock says ",
+        item["commit"].getStr[0 ..< min(10, item["commit"].getStr.len)],
+        " (deps sync)"
   if result:
-    echo "deps: lock, nim.cfg, the nimble requires and deps/ agree"
+    echo "deps: lock, nim.cfg, the paths and the nimble requires agree; ",
+      compared - elsewhere,
+      " of ",
+      c.lock["items"].len,
+      " checkouts seen at their locked commit"
 
 proc regen(c: var Ctx) =
   c.writeCfg

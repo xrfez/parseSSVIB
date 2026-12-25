@@ -3,7 +3,8 @@
 ## matched with their owner (forge aliases too), commit pins kept, features followed only when
 ## selected, comments and blank lines inside lists handled, the recorded nimble file present;
 ## and `deps add`'s report on a package's own requirements; deps.unused excusing a locked
-## package's requirement, never the project's own, and failing when stale.
+## package's requirement, never the project's own, and failing when stale; `check` naming a
+## checkout that is not at its locked commit, and `sync` leaving a symbolic link alone.
 ## The path regressions fail if a bare tilde ends a target, `~=` stays attached to a target,
 ## or backslashes stop delimiting names.
 ## Under AddressSanitizer, returning a slice of the stripped target leaked the original
@@ -11,7 +12,9 @@
 ## Without `run`'s leak assertion, a leak on a path where the tool is expected to fail
 ## passed, its exit code taken for the refusal.
 ## Seen failing: at the unlocked transitive requirement with a `check` that compares only the
-## lock, nim.cfg, deps/ and the nimble copy; and with single rules of `check` removed.
+## lock, nim.cfg, deps/ and the nimble copy; and with single rules of `check` removed;
+## with no note for a checkout beside its lock; with `sync` checking out through a symbolic link;
+## and, with commit signing set in the user's git settings, without `commit.gpgsign=false`.
 
 import std/[json, os, osproc, strutils]
 
@@ -210,8 +213,8 @@ proc main() =
     createDir(repo)
     writeFile(repo / "foo.nimble", "requires \"https://github.com/b/foo\"\n")
     let git =
-      "git -c user.name=t -c user.email=t@t -c init.defaultBranch=main -C " &
-      quoteShell(repo)
+      "git -c user.name=t -c user.email=t@t -c init.defaultBranch=main " &
+      "-c commit.gpgsign=false -C " & quoteShell(repo)
     for cmd in [" init -q", " add -A", " commit -q -m x"]:
       let (gout, gcode) = execCmdEx(git & cmd)
       doAssert gcode == 0, gout
@@ -221,6 +224,42 @@ proc main() =
     doAssert " -> deps/foo," in o, "add cut the path at RUNNER~1:\n" & o
     doAssert c == 0 and "NOT IN THE LOCK" in o,
       "add counted b/foo as the package itself:\n" & o
+
+    # A checkout beside the lock: check names it and passes; sync moves it, but never a link's.
+    let (head, headCode) = execCmdEx(git & " rev-parse HEAD")
+    doAssert headCode == 0, head
+    let (second, secondCode) = execCmdEx(git & " commit -q --allow-empty -m y")
+    doAssert secondCode == 0, second
+    for linked in [false, true]:
+      when defined(windows):
+        if linked:
+          continue # a link needs a right that a user there does not have
+      discard check(
+        "requires \"foo\"\n",
+        @[("foo", repo.replace('\\', '/'), "")],
+        commit = head.strip,
+      )
+      let
+        atRoot = fx / ("p" & $n)
+        dep = atRoot / "deps" / "foo"
+      removeDir(dep)
+      if linked:
+        createSymlink(repo, dep)
+      else:
+        let (cloned, cloneCode) =
+          execCmdEx("git clone -q " & quoteShell(repo) & " " & quoteShell(dep))
+        doAssert cloneCode == 0, cloned
+      # a/foo requires b/foo, which this lock does not have: only the note is looked at here.
+      (o, c) = run("check --root:" & quoteShell(atRoot))
+      doAssert "note: deps/foo is at " in o and head[0 ..< 10] in o,
+        "check did not name a checkout beside its lock:\n" & o
+      (o, c) = run("sync --root:" & quoteShell(atRoot))
+      doAssert c == 0, o
+      let (now, nowCode) = execCmdEx("git -C " & quoteShell(dep) & " rev-parse HEAD")
+      doAssert nowCode == 0 and (now == head) != linked,
+        "sync, with a link = " & $linked & ":\n" & o
+      (o, c) = run("check --root:" & quoteShell(atRoot))
+      doAssert ("note: " in o) == linked, "check after sync:\n" & o
 
     discard check("", @[("foo", "https://github.com/a/foo", ""), ("foo~", "", "")])
     let root = fx / ("p" & $n)
