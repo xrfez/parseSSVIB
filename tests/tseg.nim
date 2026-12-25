@@ -49,6 +49,21 @@ proc flat(text: string): string =
     if line.len >= 4 and line[0] == 'C': parts.add line[4 .. ^1] else: parts.add line
   parts.join(" ").splitWhitespace.join(" ")
 
+const NimbleText = staticRead(currentSourcePath().parentDir.parentDir / "parseSSVIB.nimble")
+
+proc nimbleVersion(): string =
+  ## The version `parseSSVIB.nimble` names.
+  for line in NimbleText.splitLines:
+    if line.startsWith("version"):
+      return line.split('"')[1]
+  doAssert false, "no version in parseSSVIB.nimble"
+
+proc cardVersion(text: string): string =
+  ## The version the text header's card "written by parseSSVIB" names; "" without one.
+  for line in text.splitLines:
+    if "written by parseSSVIB" in line:
+      result = line.splitWhitespace[^1]
+
 proc bitsEqual(a, b: seq[float32]): bool =
   if a.len != b.len: return false
   for i in 0 ..< a.len:
@@ -330,6 +345,21 @@ proc main*() =
     for line in f.textHeader.splitLines:
       doAssert line.len == 80
     doAssert "stopped recording" in f.textHeader
+    f.close()
+
+  block textVersion:
+    ## The text header names the version of `parseSSVIB.nimble`, from `writeSegy` and
+    ## from `writeSegyTo`, which gives no text of its own either.
+    ## Seen to fail: with `PackageVersion` at "0.1.0", the two checks fail.
+    s.writeSegy(dir / "ver.sgy")
+    var f = openSeismic(dir / "ver.sgy")
+    let written = cardVersion(f.textHeader)
+    doAssert written == nimbleVersion(), written & " in the text header, " &
+      nimbleVersion() & " in the nimble file"
+    f.close()
+    let p = s.writeSegyTo(dir / "vto", 4321)
+    f = openSeismic(p)
+    doAssert cardVersion(f.textHeader) == nimbleVersion(), cardVersion(f.textHeader)
     f.close()
 
   block scaleAndMean:

@@ -61,7 +61,7 @@ import parseSEG
 import ./[decode, types, units]
 
 const
-  PackageVersion = "0.1.0"
+  PackageVersion = "0.1.2"
   CodeReference = 21'i16
   CodeBaseplate = 19'i16
   CodeMass = 18'i16
