@@ -382,7 +382,8 @@ type Factors* = tuple[f, m, f2, m2: float64]
 proc factorsOf*(s: VibShot, p: TracePlan, opts: VibWriteOptions): Factors =
   ## What turns the counts of trace `p` into its samples: `f * (c - m)` for a column
   ## `c`, `f * (bp - m) + f2 * (rm - m2)` for a ground force; `f2` and `m2` are NaN for a
-  ## column.
+  ## column. `checkScale` (toseg.nim) first tries each `scaleOf` called here, and has to
+  ## be told of a new one.
   let first = if opts.externalConverter: opts.converterCut else: 0
   let removeMean = opts.removeMean or opts.externalConverter
   let physical = opts.units == vuPhysical or opts.externalConverter

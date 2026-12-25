@@ -54,8 +54,8 @@ proc checkBlockFields*(s: VibShot, opts: VibWriteOptions) =
         s,
         "the " & name & " " & $v & " does not fit the 32 bits of the shot block" & hint,
       )
-  # `checkOptions` does not look at these numbers, so a value past 32 bits is refused here,
-  # by `shotBlock` and by the writers.
+  # `checkOptions` refuses of these only a `.dat` file number below -1; the rest is refused
+  # here, by `shotBlock` and, with `vendorLayout`, by the writers.
   for (name, v) in [
     ("name number", s.nameNumber),
     ("controller serial", opts.controllerSerial),
