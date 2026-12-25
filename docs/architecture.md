@@ -64,7 +64,7 @@ its header says what was broken to see it fail.
 
 `tests/tester.nim` compiles and runs them all or those named, several at a time, each with a
 temporary folder of its own. It tries a file that fails once more and reports it as FLAKY when it
-then passes, which only `--once`, as CI's debug run has it, counts as a failure.
+then passes, which only `--once`, as CI runs it, counts as a failure.
 
 The guards:
 

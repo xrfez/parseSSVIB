@@ -4,7 +4,7 @@
 ## of ci.yml that ends in `# container: not needed` is left out: a job the container does not do),
 ## or when a README no longer names what is there. CI's job `container` proves that the image builds
 ## and that the suite passes in it: the test wants its `docker build` and a `docker exec` that runs
-## `nim test`.
+## `tests/tester.nim` with `--once`.
 ## Held for each checksum of Nim (Linux x64, Linux arm64, Windows x64): both files name it, with the
 ## same 64 hexadecimal digits, also where only one of them uses it (arm64 the Dockerfile, Windows
 ## ci.yml). That it is the checksum of the file at either place, only the download itself proves.
@@ -13,9 +13,14 @@
 ## NIM_NIGHTLY, any of the three checksums of Nim, any address of Nim, nph's version or nph's
 ## checksum; with one digit added to a checksum in both files; with a package installed in ci.yml
 ## only; with the link gone from README.md; with the `docker build` step gone from ci.yml; with the
-## `docker exec` line that runs `nim test` gone from it.
+## `docker exec` line that runs `tests/tester.nim` gone from it; with `--once` gone from that line;
+## with the check of a step of ci.yml or of the Dockerfile taken out, the Windows step checking the
+## Linux value, and a job that uses setup-nim-action.
 
 import std/[os, sequtils, strutils]
+
+const Checked = " | sha256sum --check --strict - && return 0"
+  ## What follows the checksum and the file's name where an archive of Nim is taken as good.
 
 proc page(path: string): string =
   ## The file with LF line ends, whatever the checkout made of them.
@@ -98,6 +103,23 @@ proc main() =
   doAssert nph.len > 0, "the Dockerfile has no ARG NPH_VERSION"
   doAssert "nph/releases/download/v" & nph & "/" in ci,
     "ci.yml does not use nph " & nph & ", the Dockerfile does"
+  # Every step that gets Nim checks what it got, against the value for its own archive.
+  let steps = ci.split("- name: Nim\n")
+  doAssert steps.len > 1, "ci.yml has no step `Nim`"
+  for part in steps[1 .. ^1]:
+    let step = part.split("\n      - ")[0]
+    let line =
+      if "windows_x64.zip" in step:
+        "echo \"$NIM_SHA256_WINDOWS_X64 *$f\"" & Checked
+      else:
+        "echo \"$NIM_SHA256_LINUX_X64  $f\"" & Checked
+    doAssert line in step, "a step `Nim` of ci.yml lacks its check: " & line
+  doAssert "echo \"$sum  $f\"" & Checked in dockerfile,
+    "the Dockerfile does not check the archive of Nim"
+  for line in ci.splitLines:
+    if not line.strip.startsWith("#"):
+      for other in ["setup-nim-action", "nim-version:"]:
+        doAssert other notin line, "ci.yml gets a Nim in another way: " & line.strip
   let nphSum = dockerfile.setting("ARG NPH_SHA256=")
   doAssert nphSum.len == 64 and "\"" & nphSum & "  $RUNNER_TEMP/nph.tar.gz\"" in ci,
     "ci.yml does not check nph against " & nphSum & ", the Dockerfile does"
@@ -114,8 +136,11 @@ proc main() =
   for line in ci.splitLines:
     let command = line.split('#')[0]
     built = built or "docker build" in command and "contrib/devcontainer" in command
-    tested = tested or "docker exec" in command and "nim test" in command
+    tested =
+      tested or
+      "docker exec" in command and "tests/tester.nim" in command and "--once" in command
   doAssert built, "no job of ci.yml runs `docker build` on contrib/devcontainer"
-  doAssert tested, "no job of ci.yml runs `nim test` through `docker exec`"
+  doAssert tested,
+    "no job of ci.yml runs `tests/tester.nim --once` through `docker exec`"
 
 main()

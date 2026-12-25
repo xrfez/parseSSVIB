@@ -95,12 +95,15 @@ jobs:
           mkdir -p "$HOME/.local/bin" && tar -xzf "$RUNNER_TEMP/nph.tar.gz" -C "$HOME/.local/bin" nph
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      # Not `nim test`: that tries a failing file again and exits 0 when it then passes.
+      # Every test step here and in the other jobs runs the tester with --once, not `nim test` or
+      # `nim testRelease`: those try a failing file again and exit 0 when it then passes.
       - name: Run the tests (debug)
         run: nim c -r --hints:off --warnings:off tests/tester.nim --once
 
       - name: Run the tests (release and danger)
-        run: nim testRelease
+        run: |
+          nim c -r --hints:off --warnings:off tests/tester.nim --once --flags:-d:release
+          nim c -r --hints:off --warnings:off tests/tester.nim --once --flags:-d:danger
 
       - name: Build the API docs
         run: nim docs
@@ -122,7 +125,7 @@ jobs:
           docker exec -u 0 dev mkdir /work
           docker cp "$GITHUB_WORKSPACE/." dev:/work
           docker exec -u 0 dev chown -R dev:dev /work
-          docker exec -w /work dev bash -c "nim depsSync && nim test"
+          docker exec -w /work dev bash -c "nim depsSync && nim c -r --hints:off --warnings:off tests/tester.nim --once"
 
   windows:
     if: ${{ !github.event.repository.private }}   # free on public repositories only
@@ -166,9 +169,11 @@ jobs:
           done
           exit 1
 
-      # Not `nim test`: that tries a failing file again and exits 0 when it then passes.
       - name: Run the tests (debug)
         run: nim c -r --hints:off --warnings:off tests/tester.nim --once
 
       - name: Run the tests (release and danger)
-        run: nim testRelease
+        shell: bash # pwsh, the default here, goes on after a failing program
+        run: |
+          nim c -r --hints:off --warnings:off tests/tester.nim --once --flags:-d:release
+          nim c -r --hints:off --warnings:off tests/tester.nim --once --flags:-d:danger
