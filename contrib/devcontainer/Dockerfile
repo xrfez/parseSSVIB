@@ -20,7 +20,8 @@ RUN apt-get update -qq \
 # Nim from nim-lang.org's release archive (x86-64 or arm64).
 RUN arch=$(dpkg --print-architecture) \
  && case "$arch" in amd64) a=linux_x64 sum=$NIM_SHA256_X64 ;; arm64) a=linux_arm64 sum=$NIM_SHA256_ARM64 ;; *) echo "no Nim archive for $arch" >&2; exit 1 ;; esac \
- && curl -fsSL -o /tmp/nim.tar.xz "https://nim-lang.org/download/nim-${NIM_VERSION}-${a}.tar.xz" \
+ && curl -fsSL --retry 10 --retry-delay 30 --retry-max-time 300 --retry-all-errors \
+      -o /tmp/nim.tar.xz "https://nim-lang.org/download/nim-${NIM_VERSION}-${a}.tar.xz" \
  && echo "${sum}  /tmp/nim.tar.xz" | sha256sum --check --strict - \
  && mkdir -p /opt/nim && tar -xJf /tmp/nim.tar.xz -C /opt/nim --strip-components=1 && rm /tmp/nim.tar.xz
 ENV PATH=/opt/nim/bin:$PATH
@@ -30,7 +31,8 @@ ENV PATH=/opt/nim/bin:$PATH
 ARG NPH_VERSION=0.7.0
 ARG NPH_SHA256=1a01337e704e18471cf5d584547ff82ce92cb54df1e44b25c5027c73cc67479f
 RUN if [ "$(dpkg --print-architecture)" = amd64 ]; then \
-      curl -fsSL -o /tmp/nph.tar.gz "https://github.com/arnetheduck/nph/releases/download/v${NPH_VERSION}/nph-linux_x64.tar.gz" \
+      curl -fsSL --retry 10 --retry-delay 30 --retry-max-time 300 --retry-all-errors \
+        -o /tmp/nph.tar.gz "https://github.com/arnetheduck/nph/releases/download/v${NPH_VERSION}/nph-linux_x64.tar.gz" \
       && echo "${NPH_SHA256}  /tmp/nph.tar.gz" | sha256sum --check --strict - \
       && tar -xzf /tmp/nph.tar.gz -C /usr/local/bin --no-same-owner nph && rm /tmp/nph.tar.gz \
       && nph --version; \

@@ -38,14 +38,24 @@ jobs:
 
       # Safe here: a CI checkout has no local working copies under deps/.
       - name: Fetch dependencies (Atlas)
-        run: atlas rep atlas.lock
+        shell: bash
+        # Three tries. A dependency folder an earlier try left is checked out again, not cloned.
+        run: |
+          for try in 1 2 3; do
+            atlas rep atlas.lock && exit 0
+            echo "atlas rep failed (try $try of 3)"
+            if [ "$try" != 3 ]; then echo "trying again in 60 s"; sleep 60; fi
+          done
+          exit 1
 
       - name: Check the lock, nim.cfg and deps/ agree
         run: nim depsCheck
 
       - name: Install nph, the formatter tests/tformat.nim checks with
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/nph.tar.gz" https://github.com/arnetheduck/nph/releases/download/v0.7.0/nph-linux_x64.tar.gz
+          # A short outage of the server passes; after five minutes no new try starts.
+          curl -fsSL --retry 10 --retry-delay 30 --retry-max-time 300 --retry-all-errors \
+            -o "$RUNNER_TEMP/nph.tar.gz" https://github.com/arnetheduck/nph/releases/download/v0.7.0/nph-linux_x64.tar.gz
           echo "1a01337e704e18471cf5d584547ff82ce92cb54df1e44b25c5027c73cc67479f  $RUNNER_TEMP/nph.tar.gz" | sha256sum --check --strict -
           mkdir -p "$HOME/.local/bin" && tar -xzf "$RUNNER_TEMP/nph.tar.gz" -C "$HOME/.local/bin" nph
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
@@ -92,7 +102,15 @@ jobs:
           nim-version: '2.4.4'
 
       - name: Fetch dependencies (Atlas)
-        run: atlas rep atlas.lock
+        shell: bash
+        # Three tries. A dependency folder an earlier try left is checked out again, not cloned.
+        run: |
+          for try in 1 2 3; do
+            atlas rep atlas.lock && exit 0
+            echo "atlas rep failed (try $try of 3)"
+            if [ "$try" != 3 ]; then echo "trying again in 60 s"; sleep 60; fi
+          done
+          exit 1
 
       - name: Run the tests (debug)
         run: nim test
