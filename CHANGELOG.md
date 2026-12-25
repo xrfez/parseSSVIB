@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.3
 
 - The text header of a SEG-Y file names the package's version. It named 0.1.0 (the first release) in every SEG-Y file written without a text of the caller's own; it now names the version of parseSSVIB.nimble. Nothing else in the file changes.
+- Tested with parseSEG 0.30.0 and Nim 2.4.4; parseSEG 0.28.0 is still enough.
 
 ## 0.1.2
 
