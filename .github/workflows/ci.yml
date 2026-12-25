@@ -13,10 +13,14 @@ on:
       - '!**.md'
   workflow_dispatch:     # the "Run workflow" button
 
-# A new push cancels the run still going for the same branch or pull request.
+permissions:
+  contents: read
+
+# One run per branch or pull request at a time. A newer push waits instead of cancelling the run
+# still going, so that every run ends and says something.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   linux:
@@ -57,6 +61,22 @@ jobs:
 
       - name: Run the benchmark on synthetic files
         run: nim bench
+
+  container:                           # contrib/devcontainer works for someone who just cloned this
+    if: ${{ !github.event.repository.private }}   # free on public repositories only
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t project-dev contrib/devcontainer
+      # On a copy that belongs to the image's own user, as in an editor.
+      - name: Tests inside it
+        run: |
+          docker run -d --init --name dev project-dev sleep infinity
+          docker exec -u 0 dev mkdir /work
+          docker cp "$GITHUB_WORKSPACE/." dev:/work
+          docker exec -u 0 dev chown -R dev:dev /work
+          docker exec -w /work dev bash -c "nim depsSync && nim test"
 
   windows:
     if: ${{ !github.event.repository.private }}   # free on public repositories only
