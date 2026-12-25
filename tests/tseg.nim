@@ -26,7 +26,7 @@ proc tmpDir(): string =
   result = getTempDir() / ("ssvib-tseg-" & $getCurrentProcessId())
   createDir(result)
 
-proc readBack(f: SeismicFile; n: int): seq[seq[float32]] =
+proc readBack(f: SeismicFile, n: int): seq[seq[float32]] =
   var log: DiagLog
   let x = f.readTraces(0 ..< n, log)
   doAssert log.len == 0
@@ -35,7 +35,7 @@ proc readBack(f: SeismicFile; n: int): seq[seq[float32]] =
     for j in 0 ..< x.shape[1]:
       result[i][j] = x[i, j]
 
-proc headerValue(f: SeismicFile; trace: int; header, field: string): string =
+proc headerValue(f: SeismicFile, trace: int, header, field: string): string =
   for r in f.traceHeaders(trace):
     if r.blockName == header and r.field == field:
       return $r.value
@@ -46,10 +46,14 @@ proc flat(text: string): string =
   ## one space, so a line continued on the next card reads as one.
   var parts: seq[string] = @[]
   for line in text.splitLines:
-    if line.len >= 4 and line[0] == 'C': parts.add line[4 .. ^1] else: parts.add line
+    if line.len >= 4 and line[0] == 'C':
+      parts.add line[4 .. ^1]
+    else:
+      parts.add line
   parts.join(" ").splitWhitespace.join(" ")
 
-const NimbleText = staticRead(currentSourcePath().parentDir.parentDir / "parseSSVIB.nimble")
+const NimbleText =
+  staticRead(currentSourcePath().parentDir.parentDir / "parseSSVIB.nimble")
 
 proc nimbleVersion(): string =
   ## The version `parseSSVIB.nimble` names.
@@ -65,9 +69,11 @@ proc cardVersion(text: string): string =
       result = line.splitWhitespace[^1]
 
 proc bitsEqual(a, b: seq[float32]): bool =
-  if a.len != b.len: return false
+  if a.len != b.len:
+    return false
   for i in 0 ..< a.len:
-    if cast[uint32](a[i]) != cast[uint32](b[i]): return false
+    if cast[uint32](a[i]) != cast[uint32](b[i]):
+      return false
   true
 
 proc meanOf(v: seq[int16]): float64 =
@@ -76,12 +82,20 @@ proc meanOf(v: seq[int16]): float64 =
     sum += float64(x)
   sum / float64(v.len)
 
-proc refusal(s: VibShot; words: openArray[string]; segd = false;
-    vib = VibWriteOptions(); segy = SegyOutputOptions()) =
+proc refusal(
+    s: VibShot,
+    words: openArray[string],
+    segd = false,
+    vib = VibWriteOptions(),
+    segy = SegyOutputOptions(),
+) =
   ## Writing `s` raises `VibWriteError` whose message holds all `words`.
   let p = getTempDir() / ("ssvib-tseg-refused-" & $getCurrentProcessId())
   try:
-    if segd: s.writeSegd(p, vib) else: s.writeSegy(p, segy, vib)
+    if segd:
+      s.writeSegd(p, vib)
+    else:
+      s.writeSegy(p, segy, vib)
     doAssert false, "was written (wanted: " & $words & ")"
   except VibWriteError as e:
     for w in words:
@@ -90,16 +104,23 @@ proc refusal(s: VibShot; words: openArray[string]; segd = false;
 
 const
   rev1 = SegyOutputOptions(revision: SegyRevision(major: 1, minor: 0))
-  made = VibScale(accMvPerCount: 0.5, torquePctPerCount: 0.125, lvdtFactor: 8000.0,
-    drivePerCount: 0.0625) ## made-up constants, exact in binary
-  trig = VibTime(year: 2001, month: 2, day: 3, hour: 4, minute: 5, second: 7,
-    nanosecond: 789_000_000)
+  made = VibScale(
+    accMvPerCount: 0.5,
+    torquePctPerCount: 0.125,
+    lvdtFactor: 8000.0,
+    drivePerCount: 0.0625,
+  ) ## made-up constants, exact in binary
+  trig = VibTime(
+    year: 2001, month: 2, day: 3, hour: 4, minute: 5, second: 7, nanosecond: 789_000_000
+  )
 
 proc main*() =
   let dir = tmpDir()
-  defer: removeDir(dir)
-  let syn = SynthVib(preTrigger: 40.25, afterTrigger: 260, taperFrames: 20, startHz: 30,
-    rateHzPerS: 40)
+  defer:
+    removeDir(dir)
+  let syn = SynthVib(
+    preTrigger: 40.25, afterTrigger: 260, taperFrames: 20, startHz: 30, rateHzPerS: 40
+  )
   var s = parseVib(synthVib(syn))
   s.cycle[vvDriveRatio][3] = NaN.float32
   s.cycle[vvCycle2][4] = -0.0'f32
@@ -118,8 +139,12 @@ proc main*() =
       [19'i16, 18]
     doAssert [segyTraceCode(vcBaseplateB, vsA), segyTraceCode(vcMassB, vsA)] ==
       [259'i16, 260]
-    doAssert [segyTraceCode(vcTorqueMotor), segyTraceCode(vcValve),
-      segyTraceCode(vcMassStroke), segyTraceCode(vcDrive)] == [261'i16, 262, 263, 264]
+    doAssert [
+      segyTraceCode(vcTorqueMotor),
+      segyTraceCode(vcValve),
+      segyTraceCode(vcMassStroke),
+      segyTraceCode(vcDrive),
+    ] == [261'i16, 262, 263, 264]
     doAssert [segyTraceCode(vvDriveRatio), segyTraceCode(vvCycle2)] == [265'i16, 266]
     doAssert segyGroundForceCode(vsB) == 20 and segyGroundForceCode(vsA) == 267
     doAssert segyGroundForceCode(vsA, vsA) == 20 and segyGroundForceCode(vsB, vsA) == 267
@@ -149,8 +174,8 @@ proc main*() =
     let expected = [21'i16, 257, 258, 19, 18, 261, 262, 263, 264, 20]
     for i in 0 ..< 10:
       let k = f.traceKeys(i)
-      doAssert k.traceCode == expected[i] and k.status == (if expected[i] <
-          100: tsAuxiliary else: tsUnknown),
+      doAssert k.traceCode == expected[i] and
+        k.status == (if expected[i] < 100: tsAuxiliary else: tsUnknown),
         $(i, k.traceCode, k.status)
       doAssert k.record == 1 and k.channel == float64(i + 1)
       doAssert k.time == start and k.intervalUs == 500, $(k.time, start, k.intervalUs)
@@ -161,46 +186,57 @@ proc main*() =
       doAssert bitsEqual(back[ord(c)], s.samples(c)), "samples of " & $c # bit for bit
     var gf: seq[float32] = @[]
     for i in 0 ..< n:
-      gf.add float32(6000.0 * float64(s.data[vcBaseplateB][i]) +
-        4000.0 * float64(s.data[vcMassB][i]))
+      gf.add float32(
+        6000.0 * float64(s.data[vcBaseplateB][i]) + 4000.0 * float64(s.data[vcMassB][i])
+      )
     doAssert bitsEqual(back[9], gf)
     doAssert bitsEqual(back[9], groundForce(s))
     let text = f.textHeader
-    for w in ["vibrator controller .vib signature record", "recording began 2001-02-03",
-        "record 1", "(assumed)", "raw counts", "ground force (computed, an estimate)",
-        "baseplate weight x baseplate", "trigger frame 40.250 given by the caller",
-        "t = 0 is the trigger", "second the recording began, not the trigger",
-        "trace 1 reference (counts)", "trace 4 baseplate acceleration, set B (counts)",
-        "trace 10 ground force, estimated, from accelerometer set B (pound-counts)",
-        "no polarity is changed", "parseSSVIB"]:
+    for w in [
+      "vibrator controller .vib signature record", "recording began 2001-02-03",
+      "record 1", "(assumed)", "raw counts", "ground force (computed, an estimate)",
+      "baseplate weight x baseplate", "trigger frame 40.250 given by the caller",
+      "t = 0 is the trigger", "second the recording began, not the trigger",
+      "trace 1 reference (counts)", "trace 4 baseplate acceleration, set B (counts)",
+      "trace 10 ground force, estimated, from accelerometer set B (pound-counts)",
+      "no polarity is changed", "parseSSVIB",
+    ]:
       doAssert w in flat(text), w
     for banned in ["real", "true", "measured", "simulated"]:
       doAssert banned notin text, banned
     f.close()
     # the ground force switched off; a subset of channels
-    s.writeSegy(dir / "a2.sgy", vib = VibWriteOptions(groundForce: {},
-      channels: {vcReference, vcMassB}))
+    s.writeSegy(
+      dir / "a2.sgy",
+      vib = VibWriteOptions(groundForce: {}, channels: {vcReference, vcMassB}),
+    )
     f = openSeismic(dir / "a2.sgy", keys = true)
-    doAssert f.len == 2 and f.traceKeys(0).traceCode == 21 and f.traceKeys(1).traceCode == 18
+    doAssert f.len == 2 and f.traceKeys(0).traceCode == 21 and
+      f.traceKeys(1).traceCode == 18
     doAssert "ground force" notin f.textHeader
     f.close()
     # a record number of its own; the file name's number otherwise
-    s.writeSegy(dir / "a3.sgy", vib = VibWriteOptions(record: 77, groundForce: {},
-      channels: {vcReference}))
+    s.writeSegy(
+      dir / "a3.sgy",
+      vib = VibWriteOptions(record: 77, groundForce: {}, channels: {vcReference}),
+    )
     f = openSeismic(dir / "a3.sgy", keys = true)
     doAssert f.traceKeys(0).record == 77
     f.close()
     var named = s
     named.nameNumber = 4242
-    named.writeSegy(dir / "a4.sgy", vib = VibWriteOptions(groundForce: {},
-      channels: {vcReference}))
+    named.writeSegy(
+      dir / "a4.sgy", vib = VibWriteOptions(groundForce: {}, channels: {vcReference})
+    )
     f = openSeismic(dir / "a4.sgy", keys = true)
     doAssert f.traceKeys(0).record == 4242
     f.close()
 
   block primarySet:
     ## The other set gets the standard codes when it is named primary.
-    s.writeSegy(dir / "pa.sgy", vib = VibWriteOptions(primary: vsA, groundForce: {vsA, vsB}))
+    s.writeSegy(
+      dir / "pa.sgy", vib = VibWriteOptions(primary: vsA, groundForce: {vsA, vsB})
+    )
     var f = openSeismic(dir / "pa.sgy", keys = true)
     doAssert f.len == 11
     var codes: seq[int16] = @[]
@@ -208,22 +244,29 @@ proc main*() =
       codes.add f.traceKeys(i).traceCode
     doAssert codes == @[21'i16, 19, 18, 259, 260, 261, 262, 263, 264, 20, 267], $codes
     let back = readBack(f, 11)
-    doAssert bitsEqual(back[9], groundForce(s, vsA)) and bitsEqual(back[10], groundForce(s, vsB))
+    doAssert bitsEqual(back[9], groundForce(s, vsA)) and
+      bitsEqual(back[10], groundForce(s, vsB))
     f.close()
     # both sets, the default primary: the order is primary first
-    s.writeSegy(dir / "pb.sgy", vib = VibWriteOptions(groundForce: {vsA, vsB},
-      channels: {}))
+    s.writeSegy(
+      dir / "pb.sgy", vib = VibWriteOptions(groundForce: {vsA, vsB}, channels: {})
+    )
     f = openSeismic(dir / "pb.sgy", keys = true)
-    doAssert f.len == 2 and f.traceKeys(0).traceCode == 20 and f.traceKeys(1).traceCode == 267
+    doAssert f.len == 2 and f.traceKeys(0).traceCode == 20 and
+      f.traceKeys(1).traceCode == 267
     let b2 = readBack(f, 2)
-    doAssert bitsEqual(b2[0], groundForce(s, vsB)) and bitsEqual(b2[1], groundForce(s, vsA))
+    doAssert bitsEqual(b2[0], groundForce(s, vsB)) and
+      bitsEqual(b2[1], groundForce(s, vsA))
     f.close()
 
   block cycleValues:
-    s.writeSegy(dir / "cy.sgy", vib = VibWriteOptions(cycleValues: true, groundForce: {},
-      channels: {vcReference}))
+    s.writeSegy(
+      dir / "cy.sgy",
+      vib = VibWriteOptions(cycleValues: true, groundForce: {}, channels: {vcReference}),
+    )
     var f = openSeismic(dir / "cy.sgy", keys = true)
-    doAssert f.len == 3 and f.traceKeys(1).traceCode == 265 and f.traceKeys(2).traceCode == 266
+    doAssert f.len == 3 and f.traceKeys(1).traceCode == 265 and
+      f.traceKeys(2).traceCode == 266
     let back = readBack(f, 3)
     doAssert bitsEqual(back[1], s.samples(vvDriveRatio)) # the NaN too
     doAssert bitsEqual(back[2], s.samples(vvCycle2)) # and the -0.0
@@ -234,15 +277,20 @@ proc main*() =
     ## The default: t = 0 at the trigger frame; `vaRecord`: at the first frame. The `time`
     ## key is the trigger's when the caller gave it, else the second the recording began.
     var f: SeismicFile
-    s.writeSegy(dir / "t1.sgy", vib = VibWriteOptions(timeAxis: vaRecord, groundForce: {},
-      channels: {vcReference}))
+    s.writeSegy(
+      dir / "t1.sgy",
+      vib =
+        VibWriteOptions(timeAxis: vaRecord, groundForce: {}, channels: {vcReference}),
+    )
     f = openSeismic(dir / "t1.sgy", keys = true)
     doAssert f.traceKeys(0).t0Ms == 0 and f.traceKeys(0).time == start
     doAssert "t = 0 is the first frame" in f.textHeader
     f.close()
     var known = s
     known.setTrigger(trig)
-    known.writeSegy(dir / "t2.sgy", vib = VibWriteOptions(groundForce: {}, channels: {vcReference}))
+    known.writeSegy(
+      dir / "t2.sgy", vib = VibWriteOptions(groundForce: {}, channels: {vcReference})
+    )
     f = openSeismic(dir / "t2.sgy", keys = true)
     doAssert abs(f.traceKeys(0).t0Ms + 20.125) < 1e-3
     doAssert abs(f.traceKeys(0).time - (float64(posixSeconds(trig)) + 0.789)) < 1e-3,
@@ -251,24 +299,31 @@ proc main*() =
       flat(f.textHeader)
     f.close()
     # the record axis with a known trigger: t = 0 is the first frame, 20.125 ms earlier
-    known.writeSegy(dir / "t3.sgy", vib = VibWriteOptions(timeAxis: vaRecord,
-      groundForce: {}, channels: {vcReference}))
+    known.writeSegy(
+      dir / "t3.sgy",
+      vib =
+        VibWriteOptions(timeAxis: vaRecord, groundForce: {}, channels: {vcReference}),
+    )
     f = openSeismic(dir / "t3.sgy", keys = true)
     doAssert f.traceKeys(0).t0Ms == 0
-    doAssert abs(f.traceKeys(0).time - (float64(posixSeconds(trig)) + 0.789 - 0.020125)) < 1e-3,
-      $f.traceKeys(0).time
+    doAssert abs(f.traceKeys(0).time - (float64(posixSeconds(trig)) + 0.789 - 0.020125)) <
+      1e-3, $f.traceKeys(0).time
     f.close()
     # without a trigger frame, the trigger axis falls back to the record axis
     var none = s
     none.triggerFrame = NaN
     none.triggerSource = tsNone
-    none.writeSegy(dir / "t4.sgy", vib = VibWriteOptions(groundForce: {}, channels: {vcReference}))
+    none.writeSegy(
+      dir / "t4.sgy", vib = VibWriteOptions(groundForce: {}, channels: {vcReference})
+    )
     f = openSeismic(dir / "t4.sgy", keys = true)
     doAssert f.traceKeys(0).t0Ms == 0 and f.traceKeys(0).time == start
     doAssert "no trigger frame: t = 0 is the first frame" in f.textHeader
     f.close()
     # a negative start survives SEG-D too
-    s.writeSegd(dir / "t5.sgd", VibWriteOptions(groundForce: {}, channels: {vcReference}))
+    s.writeSegd(
+      dir / "t5.sgd", VibWriteOptions(groundForce: {}, channels: {vcReference})
+    )
     f = openSeismic(dir / "t5.sgd", keys = true)
     doAssert abs(f.traceKeys(0).t0Ms + 20.125) < 1e-3, $f.traceKeys(0).t0Ms
     f.close()
@@ -277,11 +332,12 @@ proc main*() =
     est.triggerFrame = 100.5
     est.triggerSource = tsEstimated
     est.triggerSigmaFrames = 0.5
-    est.writeSegy(dir / "t6.sgy", vib = VibWriteOptions(groundForce: {}, channels: {vcReference}))
+    est.writeSegy(
+      dir / "t6.sgy", vib = VibWriteOptions(groundForce: {}, channels: {vcReference})
+    )
     f = openSeismic(dir / "t6.sgy", keys = true)
     doAssert abs(f.traceKeys(0).t0Ms + 50.25) < 1e-3
-    doAssert "trigger frame 100.500 estimated from the reference" in
-      flat(f.textHeader)
+    doAssert "trigger frame 100.500 estimated from the reference" in flat(f.textHeader)
     doAssert "one sigma 0.500 frames" in flat(f.textHeader), flat(f.textHeader)
     f.close()
 
@@ -294,7 +350,9 @@ proc main*() =
       t.nanosecond = ns
       known.setTrigger(t)
       let p = dir / "ns.sgy"
-      known.writeSegy(p, vib = VibWriteOptions(groundForce: {}, channels: {vcReference}))
+      known.writeSegy(
+        p, vib = VibWriteOptions(groundForce: {}, channels: {vcReference})
+      )
       var f = openSeismic(p, keys = true)
       doAssert f.headerValue(0, "ext1", "nanoseconds") == $ns, $ns
       doAssert f.headerValue(0, "trace", "second") == "7", $ns
@@ -303,8 +361,11 @@ proc main*() =
     var t = trig
     t.nanosecond = 100
     known.setTrigger(t)
-    known.writeSegy(dir / "ns2.sgy", vib = VibWriteOptions(timeAxis: vaRecord,
-      groundForce: {}, channels: {vcReference}))
+    known.writeSegy(
+      dir / "ns2.sgy",
+      vib =
+        VibWriteOptions(timeAxis: vaRecord, groundForce: {}, channels: {vcReference}),
+    )
     var f = openSeismic(dir / "ns2.sgy", keys = true)
     doAssert f.headerValue(0, "ext1", "nanoseconds") == "979875100"
     doAssert f.headerValue(0, "trace", "second") == "6"
@@ -318,18 +379,29 @@ proc main*() =
   block cards:
     ## Cards are at most 76 characters (parseSEG adds "C nn "); a longer line goes on
     ## the next card, never cut.
-    let long = VibWriteOptions(units: vuPhysical, scale: VibScale(accMvPerCount: 123456.789,
-      torquePctPerCount: 2.5, lvdtFactor: 0.25, drivePerCount: 3.5), removeMean: true,
-      controllerSerial: 4321)
+    let long = VibWriteOptions(
+      units: vuPhysical,
+      scale: VibScale(
+        accMvPerCount: 123456.789,
+        torquePctPerCount: 2.5,
+        lvdtFactor: 0.25,
+        drivePerCount: 3.5,
+      ),
+      removeMean: true,
+      controllerSerial: 4321,
+    )
     let longCards = textCards(s, long)
     for c in longCards:
       doAssert c.len <= 76, c
     let joined = longCards.join("\n").replace("\n  ", " ")
-    for w in ["acc 123456.789", "torque motor 2.5", "lvdt 0.25", "drive 3.5",
-        "mean removed", "controller serial 4321 (given by the caller, not in the file)"]:
+    for w in [
+      "acc 123456.789", "torque motor 2.5", "lvdt 0.25", "drive 3.5", "mean removed",
+      "controller serial 4321 (given by the caller, not in the file)",
+    ]:
       doAssert w in joined, w
     var wide = s
-    wide.incompleteWhy = "the file ends 13 bytes into a frame: a copy cut short, and a " &
+    wide.incompleteWhy =
+      "the file ends 13 bytes into a frame: a copy cut short, and a " &
       "second sentence to make the card long enough to continue"
     wide.complete = false
     wide.endsInSweep = true
@@ -338,7 +410,8 @@ proc main*() =
       doAssert c.len <= 76, c
     let all = cuts.join("\n").replace("\n  ", " ")
     doAssert "incomplete recording: the file ends 13 bytes into a frame: a copy cut " &
-      "short, and a second sentence to make the card long enough to continue" in all, all
+      "short, and a second sentence to make the card long enough to continue" in all,
+      all
     doAssert "the record ends inside the sweep: a stopped recording" in all
     wide.writeSegy(dir / "cards.sgy", vib = long)
     var f = openSeismic(dir / "cards.sgy")
@@ -354,8 +427,8 @@ proc main*() =
     s.writeSegy(dir / "ver.sgy")
     var f = openSeismic(dir / "ver.sgy")
     let written = cardVersion(f.textHeader)
-    doAssert written == nimbleVersion(), written & " in the text header, " &
-      nimbleVersion() & " in the nimble file"
+    doAssert written == nimbleVersion(),
+      written & " in the text header, " & nimbleVersion() & " in the nimble file"
     f.close()
     let p = s.writeSegyTo(dir / "vto", 4321)
     f = openSeismic(p)
@@ -364,8 +437,9 @@ proc main*() =
 
   block scaleAndMean:
     let p = dir / "g.sgy"
-    s.writeSegy(p, vib = VibWriteOptions(removeMean: true, cycleValues: true,
-      groundForce: {vsB}))
+    s.writeSegy(
+      p, vib = VibWriteOptions(removeMean: true, cycleValues: true, groundForce: {vsB})
+    )
     var f = openSeismic(p)
     let back = readBack(f, 12)
     for c in VibChannel:
@@ -377,8 +451,11 @@ proc main*() =
     let mb = meanOf(s.data[vcBaseplateB])
     let mm = meanOf(s.data[vcMassB])
     for j in 0 ..< n:
-      doAssert back[11][j] == float32(6000.0 * (float64(s.data[vcBaseplateB][j]) - mb) +
-        4000.0 * (float64(s.data[vcMassB][j]) - mm)), $j
+      doAssert back[11][j] ==
+        float32(
+          6000.0 * (float64(s.data[vcBaseplateB][j]) - mb) +
+            4000.0 * (float64(s.data[vcMassB][j]) - mm)
+        ), $j
     f.close()
 
   block physical:
@@ -391,15 +468,26 @@ proc main*() =
       for j in 0 ..< n:
         doAssert back[ord(c)][j] == float32(fct * float64(s.data[c][j])), $(c, j)
     doAssert bitsEqual(back[9], groundForce(s, vsB, made))
-    doAssert back[0][100] == float32(40000.0 / 32767.0 * float64(s.data[vcReference][100]))
+    doAssert back[0][100] ==
+      float32(40000.0 / 32767.0 * float64(s.data[vcReference][100]))
     let text = flat(f.textHeader)
-    for w in ["physical units; constants: acc 0.5", "(lbf)", "(percent)", "(unit unknown)",
-        "ground force, estimated, from accelerometer set B (lbf)"]:
+    for w in [
+      "physical units; constants: acc 0.5", "(lbf)", "(percent)", "(unit unknown)",
+      "ground force, estimated, from accelerometer set B (lbf)",
+    ]:
       doAssert w in text, w
     f.close()
     # in g instead of lbf
-    s.writeSegy(dir / "ph2.sgy", vib = VibWriteOptions(units: vuPhysical, scale: made,
-      force: false, groundForce: {vsB}, channels: {vcBaseplateB}))
+    s.writeSegy(
+      dir / "ph2.sgy",
+      vib = VibWriteOptions(
+        units: vuPhysical,
+        scale: made,
+        force: false,
+        groundForce: {vsB},
+        channels: {vcBaseplateB},
+      ),
+    )
     f = openSeismic(dir / "ph2.sgy")
     let b2 = readBack(f, 2)
     doAssert b2[0][50] == float32(0.5 / 20.0 * float64(s.data[vcBaseplateB][50]))
@@ -408,24 +496,49 @@ proc main*() =
     doAssert "(g)" in f.textHeader
     f.close()
     # physical needs the constants: plain words
-    refusal(s, ["vib file (unnumbered)", "the accelerometer constant", "not finite and above 0",
-      "physical units"], vib = VibWriteOptions(units: vuPhysical))
-    refusal(s, ["torque-motor constant"], vib = VibWriteOptions(units: vuPhysical,
-      scale: VibScale(accMvPerCount: 1), channels: {vcTorqueMotor}, groundForce: {}))
+    refusal(
+      s,
+      [
+        "vib file (unnumbered)", "the accelerometer constant", "not finite and above 0",
+        "physical units",
+      ],
+      vib = VibWriteOptions(units: vuPhysical),
+    )
+    refusal(
+      s,
+      ["torque-motor constant"],
+      vib = VibWriteOptions(
+        units: vuPhysical,
+        scale: VibScale(accMvPerCount: 1),
+        channels: {vcTorqueMotor},
+        groundForce: {},
+      ),
+    )
     # only what is written is needed
-    s.writeSegy(dir / "ph3.sgy", vib = VibWriteOptions(units: vuPhysical,
-      channels: {vcReference}, groundForce: {}))
+    s.writeSegy(
+      dir / "ph3.sgy",
+      vib = VibWriteOptions(units: vuPhysical, channels: {vcReference}, groundForce: {}),
+    )
     var zero = s
     zero.header.holdDownLb = 0
-    refusal(zero, ["hold-down weight"], vib = VibWriteOptions(units: vuPhysical,
-      channels: {vcReference}, groundForce: {}))
+    refusal(
+      zero,
+      ["hold-down weight"],
+      vib = VibWriteOptions(units: vuPhysical, channels: {vcReference}, groundForce: {}),
+    )
     # the ground force in lbf needs a weight
     zero = s
     zero.header.massLb = 0
-    refusal(zero, ["weights are 6000.0 and 0.0", "set B"], vib = VibWriteOptions(
-      channels: {vcReference}))
-    refusal(zero, ["reaction-mass weight", "pounds-force"], vib = VibWriteOptions(
-      units: vuPhysical, scale: made, channels: {vcReference}))
+    refusal(
+      zero,
+      ["weights are 6000.0 and 0.0", "set B"],
+      vib = VibWriteOptions(channels: {vcReference}),
+    )
+    refusal(
+      zero,
+      ["reaction-mass weight", "pounds-force"],
+      vib = VibWriteOptions(units: vuPhysical, scale: made, channels: {vcReference}),
+    )
 
   block externalConverter:
     ## The external converter's 13 traces from made-up constants: the first `cut` frames
@@ -447,18 +560,24 @@ proc main*() =
     proc kept(c: VibChannel): seq[float64] =
       for j in cut ..< n:
         result.add float64(s.data[c][j])
+
     proc mean(x: seq[float64]): float64 =
-      for v in x: result += v
+      for v in x:
+        result += v
       result / float64(x.len)
+
     proc scaled(c: VibChannel): seq[float64] =
       let x = kept(c)
       let m = mean(x)
       let fct = scaleOf(s, c, made)
-      for v in x: result.add fct * (v - m)
-    proc same(t: seq[float32]; v: seq[float64]; what: string) =
+      for v in x:
+        result.add fct * (v - m)
+
+    proc same(t: seq[float32], v: seq[float64], what: string) =
       doAssert t.len == v.len, what
       for j in 0 ..< v.len:
         doAssert t[j] == float32(v[j]), what & " " & $j
+
     same(back[0], scaled(vcReference), "reference")
     same(back[1], scaled(vcBaseplateA), "baseplate A")
     same(back[2], scaled(vcMassA), "mass A")
@@ -478,39 +597,69 @@ proc main*() =
     same(back[10], scaled(vcDrive), "drive")
     for v in VibCycleValue:
       var x: seq[float64] = @[]
-      for j in cut ..< n: x.add float64(s.cycle[v][j])
+      for j in cut ..< n:
+        x.add float64(s.cycle[v][j])
       let m = mean(x)
       if not m.isNaN: # the NaN of the test shot makes this mean NaN, as the converter's
         var y: seq[float64] = @[]
-        for a in x: y.add a - m
+        for a in x:
+          y.add a - m
         same(back[11 + ord(v)], y, $v)
-    doAssert "converter-compatible traces: first 7 frames dropped, mean removed" in f.textHeader
+    doAssert "converter-compatible traces: first 7 frames dropped, mean removed" in
+      f.textHeader
     f.close()
     # the polarity of every trace is the file's: a positive-going count stays positive
     # (a trace mean removed can be either; the reference is checked by its formula above)
 
   block externalRefusals:
     let o = VibWriteOptions(externalConverter: true, scale: made, converterCut: 3)
-    refusal(s, ["SEG-Y Rev 1 only", "codes 28 to 36", "Rev 2"], vib = o) # the default Rev 2.1
-    refusal(s, ["Rev 1 only", "Rev 0"], vib = o, segy = SegyOutputOptions(
-      revision: SegyRevision(major: 0, minor: 0)))
+    refusal(s, ["SEG-Y Rev 1 only", "codes 28 to 36", "Rev 2"], vib = o)
+      # the default Rev 2.1
+    refusal(
+      s,
+      ["Rev 1 only", "Rev 0"],
+      vib = o,
+      segy = SegyOutputOptions(revision: SegyRevision(major: 0, minor: 0)),
+    )
     refusal(s, ["SEG-Y Rev 1 only", "SEG-D"], true, o)
     var w = openSeismicWriter(dir / "rv2.sgy", SegyOutputOptions())
     doAssertRaises(VibWriteError):
       w.writeSegyTraces(s, o, extHeader = true)
     discard w.close()
-    refusal(s, ["cut of -1 frames"], vib = VibWriteOptions(externalConverter: true,
-      scale: made), segy = rev1)
-    refusal(s, ["cut of " & $n & " frames"], vib = VibWriteOptions(externalConverter: true,
-      scale: made, converterCut: n), segy = rev1)
-    refusal(s, ["the accelerometer constant"], vib = VibWriteOptions(externalConverter: true,
-      converterCut: 1), segy = rev1)
-    refusal(s, ["the drive constant", "external converter's traces"], vib = VibWriteOptions(
-      externalConverter: true, scale: VibScale(accMvPerCount: 1, torquePctPerCount: 1,
-      lvdtFactor: 1), converterCut: 1), segy = rev1)
+    refusal(
+      s,
+      ["cut of -1 frames"],
+      vib = VibWriteOptions(externalConverter: true, scale: made),
+      segy = rev1,
+    )
+    refusal(
+      s,
+      ["cut of " & $n & " frames"],
+      vib = VibWriteOptions(externalConverter: true, scale: made, converterCut: n),
+      segy = rev1,
+    )
+    refusal(
+      s,
+      ["the accelerometer constant"],
+      vib = VibWriteOptions(externalConverter: true, converterCut: 1),
+      segy = rev1,
+    )
+    refusal(
+      s,
+      ["the drive constant", "external converter's traces"],
+      vib = VibWriteOptions(
+        externalConverter: true,
+        scale: VibScale(accMvPerCount: 1, torquePctPerCount: 1, lvdtFactor: 1),
+        converterCut: 1,
+      ),
+      segy = rev1,
+    )
     # the converter's cut of every frame but one is still a file
-    s.writeSegy(dir / "cv1.sgy", rev1, VibWriteOptions(externalConverter: true,
-      scale: made, converterCut: n - 1))
+    s.writeSegy(
+      dir / "cv1.sgy",
+      rev1,
+      VibWriteOptions(externalConverter: true, scale: made, converterCut: n - 1),
+    )
     var f = openSeismic(dir / "cv1.sgy")
     doAssert f.len == 13
     f.close()
@@ -537,7 +686,8 @@ proc main*() =
       doAssert k.timeOrigin == toRecordTimeZero, $k.timeOrigin
       doAssert abs(k.time - start) < 1e-6, $(k.time, start)
       doAssert k.t0Ms == -20.125, $k.t0Ms
-      doAssert k.firstSampleUs == some(int64(round(start * 1e6)) - 20_125), $k.firstSampleUs
+      doAssert k.firstSampleUs == some(int64(round(start * 1e6)) - 20_125),
+        $k.firstSampleUs
       let tz = f.recordTimeZeroUs(i)
       doAssert tz.isSome and tz.get == int64(round(start * 1e6)), $(tz, start)
       doAssert k.srcX.isNaN and k.srcY.isNaN, "no position is written"
@@ -545,11 +695,19 @@ proc main*() =
     for c in VibChannel:
       doAssert anyIt(back, bitsEqual(it, s.samples(c))), "SEG-D samples of " & $c
     f.close()
-    s.writeSegd(dir / "k.sgd", VibWriteOptions(groundForce: {vsA, vsB}, cycleValues: true,
-      segdReference: sctSourceRefPilot, record: 99))
+    s.writeSegd(
+      dir / "k.sgd",
+      VibWriteOptions(
+        groundForce: {vsA, vsB},
+        cycleValues: true,
+        segdReference: sctSourceRefPilot,
+        record: 99,
+      ),
+    )
     f = openSeismic(dir / "k.sgd", keys = true)
     var t2: seq[int]
-    for cs in f.channelSets: t2.add cs.channelType
+    for cs in f.channelSets:
+      t2.add cs.channelType
     doAssert t2 == @[0x98, 0x97, 0x95, 0x99, 0x9B, 0x9A, 0x93], $t2
     doAssert f.len == 13 and f.traceKeys(0).record == 99
     f.close()
@@ -570,8 +728,12 @@ proc main*() =
       let tz = f.recordTimeZeroUs(i)
       doAssert tz.isSome and tz.get == zeroUs, $(tz, zeroUs)
     f.close()
-    refusal(s, ["SEG-D reference channel type is 0x70", "not 0x96 or 0x98"], true,
-      VibWriteOptions(segdReference: sctOther))
+    refusal(
+      s,
+      ["SEG-D reference channel type is 0x70", "not 0x96 or 0x98"],
+      true,
+      VibWriteOptions(segdReference: sctOther),
+    )
 
   block writerRefusals:
     ## Plain words that name the value, as `VibWriteError`.
@@ -579,12 +741,20 @@ proc main*() =
     odd.sampleIntervalUs = 500.5
     refusal(odd, ["500.5 us", "whole number of microseconds"], true)
     odd.writeSegy(dir / "odd.sgy") # SEG-Y takes a fractional interval
-    refusal(s, ["record number 16777216", "above 16777215"], true,
-      VibWriteOptions(record: 16_777_216))
+    refusal(
+      s,
+      ["record number 16777216", "above 16777215"],
+      true,
+      VibWriteOptions(record: 16_777_216),
+    )
     s.writeSegd(dir / "num.sgd", VibWriteOptions(record: 16_777_215))
     refusal(s, ["record number -5 is negative"], vib = VibWriteOptions(record: -5))
-    refusal(s, ["no trace is chosen"], vib = VibWriteOptions(channels: {}, groundForce: {}))
-    refusal(s, ["no trace is chosen"], true, VibWriteOptions(channels: {}, groundForce: {}))
+    refusal(
+      s, ["no trace is chosen"], vib = VibWriteOptions(channels: {}, groundForce: {})
+    )
+    refusal(
+      s, ["no trace is chosen"], true, VibWriteOptions(channels: {}, groundForce: {})
+    )
     # a shot with no samples (not from the decoder), or channels of different lengths
     refusal(VibShot(), ["holds no samples"])
     refusal(VibShot(), ["holds no samples"], true)
@@ -600,8 +770,11 @@ proc main*() =
     var badTrigger = s
     badTrigger.triggerFrame = float64(n) + 5
     refusal(badTrigger, ["trigger frame", "outside the shot's"])
-    refusal(badTrigger, ["trigger frame", "outside the shot's"], vib = VibWriteOptions(
-      timeAxis: vaRecord)) # on every axis
+    refusal(
+      badTrigger,
+      ["trigger frame", "outside the shot's"],
+      vib = VibWriteOptions(timeAxis: vaRecord),
+    ) # on every axis
     # an extreme year does not overflow the time: SEG-D takes it or refuses it in words
     var far = s
     far.start.year = 9999
@@ -625,8 +798,9 @@ proc main*() =
     for i in 0 ..< 27:
       doAssert f.traceKeys(i).record == float64(7001 + i div 9)
     f.close()
-    var d = openSeismicWriter(dir / "m.sgd", SegdOutputOptions(sampleIntervalUs: 500,
-      numSamples: shots[0].len))
+    var d = openSeismicWriter(
+      dir / "m.sgd", SegdOutputOptions(sampleIntervalUs: 500, numSamples: shots[0].len)
+    )
     for i, sh in shots:
       d.writeSegdTraces(sh, VibWriteOptions(record: int64(7001 + i), groundForce: {}))
     doAssert d.close().len == 0
@@ -657,7 +831,8 @@ proc main*() =
     doAssertRaises(VibWriteError):
       discard other.writeSegyTo(folder, 42)
     doAssert readFile(p) == before
-    doAssert other.writeSegyTo(folder, 42, overwrite = true) == p and readFile(p) != before
+    doAssert other.writeSegyTo(folder, 42, overwrite = true) == p and
+      readFile(p) != before
     let q = s.writeSegdTo(folder, 42)
     doAssert q == folder / (stem & ".sgd") and fileExists(q)
     doAssertRaises(VibWriteError):
@@ -740,7 +915,12 @@ proc main*() =
       createDir(ro)
       setFilePermissions(ro, {fpUserRead, fpUserExec})
       try:
-        if not (try: (writeFile(ro / "probe", "x"); false) except IOError: true):
+        if not (
+          try:
+            (writeFile(ro / "probe", "x"); false)
+          except IOError:
+            true
+        ):
           removeFile(ro / "probe") # the permission does not bind this user
         else:
           doAssertRaises(IOError):
@@ -758,6 +938,7 @@ proc main*() =
       shot: ptr VibShot
       folder: cstring
       won, lost, other: Atomic[int]
+
     let raceDir = dir / "race"
     var race = Race(folder: cstring(raceDir))
     var shot = s
@@ -765,13 +946,17 @@ proc main*() =
     proc worker(r: ptr Race) {.thread.} =
       {.cast(gcsafe).}:
         try:
-          discard r.shot[].writeSegyTo($r.folder, 9, vib = VibWriteOptions(
-            channels: {vcReference}, groundForce: {}))
+          discard r.shot[].writeSegyTo(
+            $r.folder,
+            9,
+            vib = VibWriteOptions(channels: {vcReference}, groundForce: {}),
+          )
           discard r.won.fetchAdd(1)
         except VibWriteError:
           discard r.lost.fetchAdd(1)
         except CatchableError:
           discard r.other.fetchAdd(1)
+
     for round in 0 ..< 5:
       removeDir(dir / "race")
       race.won.store(0)
@@ -803,7 +988,9 @@ proc main*() =
     doAssert f.headerValue(0, "ext1", "nanoseconds") == "789000000"
     f.close()
     var w3 = openSeismicWriter(dir / "rev1b.sgy", rev1)
-    doAssertRaises(VibWriteError): # asking for the extension a Rev 1 file has not got
+    doAssertRaises( # asking for the extension a Rev 1 file has not got
+      VibWriteError
+    ):
       w3.writeSegyTraces(known, extHeader = true)
     discard w3.close()
 
@@ -824,8 +1011,9 @@ proc main*() =
     f.close()
     # through a Rev 0 writer of one's own
     var w = openSeismicWriter(dir / "r0b.sgy", zeroRev)
-    w.writeSegyTraces(s, VibWriteOptions(channels: {vcReference, vcMassB}, groundForce: {}),
-      major = 0)
+    w.writeSegyTraces(
+      s, VibWriteOptions(channels: {vcReference, vcMassB}, groundForce: {}), major = 0
+    )
     doAssert w.close().len == 0
     f = openSeismic(dir / "r0b.sgy", keys = true)
     doAssert f.traceKeys(0).traceCode == 21 and f.traceKeys(1).traceCode == 18
@@ -867,24 +1055,43 @@ proc main*() =
     var big = s
     big.sampleIntervalUs = 1e15
     big.setTrigger(trig, 40.5)
-    refusal(big, ["sample interval", "most a SEG-Y interval field holds"],
-      vib = VibWriteOptions(timeAxis: vaRecord))
-    refusal(big, ["sample interval", "most a SEG-Y interval field holds"], true,
-      VibWriteOptions(timeAxis: vaRecord))
+    refusal(
+      big,
+      ["sample interval", "most a SEG-Y interval field holds"],
+      vib = VibWriteOptions(timeAxis: vaRecord),
+    )
+    refusal(
+      big,
+      ["sample interval", "most a SEG-Y interval field holds"],
+      true,
+      VibWriteOptions(timeAxis: vaRecord),
+    )
     big.sampleIntervalUs = 65536
     refusal(big, ["65536.0 us"], vib = VibWriteOptions(timeAxis: vaRecord))
     big.sampleIntervalUs = 65535
-    big.writeSegy(dir / "big.sgy", vib = VibWriteOptions(timeAxis: vaRecord,
-      channels: {vcReference}, groundForce: {}))
+    big.writeSegy(
+      dir / "big.sgy",
+      vib =
+        VibWriteOptions(timeAxis: vaRecord, channels: {vcReference}, groundForce: {}),
+    )
     doAssert textCards(big, VibWriteOptions()).len > 0
 
   block recordBound:
-    refusal(s, ["record number 2147483648", "SEG-Y"], vib = VibWriteOptions(
-      record: 2_147_483_648'i64))
-    refusal(s, ["record number 9007199254740993"], vib = VibWriteOptions(
-      record: 9_007_199_254_740_993'i64))
-    s.writeSegy(dir / "rec.sgy", vib = VibWriteOptions(record: 2_147_483_647,
-      channels: {vcReference}, groundForce: {}))
+    refusal(
+      s,
+      ["record number 2147483648", "SEG-Y"],
+      vib = VibWriteOptions(record: 2_147_483_648'i64),
+    )
+    refusal(
+      s,
+      ["record number 9007199254740993"],
+      vib = VibWriteOptions(record: 9_007_199_254_740_993'i64),
+    )
+    s.writeSegy(
+      dir / "rec.sgy",
+      vib =
+        VibWriteOptions(record: 2_147_483_647, channels: {vcReference}, groundForce: {}),
+    )
     var f = openSeismic(dir / "rec.sgy", keys = true)
     doAssert f.traceKeys(0).record == 2147483647.0
     f.close()
@@ -896,27 +1103,35 @@ proc main*() =
     var t = trig
     t.nanosecond = 500_000_000
     known.setTrigger(t, 40.0000019) # 40.0000019 frames x 500 us = 20000000.95 ns
-    known.writeSegy(dir / "rnd.sgy", vib = VibWriteOptions(timeAxis: vaRecord,
-      groundForce: {}, channels: {vcReference}))
+    known.writeSegy(
+      dir / "rnd.sgy",
+      vib =
+        VibWriteOptions(timeAxis: vaRecord, groundForce: {}, channels: {vcReference}),
+    )
     var f = openSeismic(dir / "rnd.sgy", keys = true)
-    doAssert f.headerValue(0, "ext1", "nanoseconds") == "479999999", f.headerValue(0, "ext1", "nanoseconds")
+    doAssert f.headerValue(0, "ext1", "nanoseconds") == "479999999",
+      f.headerValue(0, "ext1", "nanoseconds")
     f.close()
 
   block zeroWeightMessage:
     var zero = s
     zero.header.massLb = 0
     refusal(zero, ["groundForce = {}"], vib = VibWriteOptions(channels: {vcReference}))
-    refusal(zero, ["groundForce = {}"], vib = VibWriteOptions(units: vuPhysical,
-      scale: made, channels: {vcReference}))
-    zero.writeSegy(dir / "zw.sgy", vib = VibWriteOptions(channels: {vcReference},
-      groundForce: {})) # and so it is written
+    refusal(
+      zero,
+      ["groundForce = {}"],
+      vib = VibWriteOptions(units: vuPhysical, scale: made, channels: {vcReference}),
+    )
+    zero.writeSegy(
+      dir / "zw.sgy", vib = VibWriteOptions(channels: {vcReference}, groundForce: {})
+    ) # and so it is written
 
   block traceOrder:
     ## `voForces`: the reference; the primary set's mass, baseplate and ground force; the
     ## other set's the same; torque motor, valve, mass displacement, drive; per-cycle
     ## values. Codes and samples follow their column; the SEG-Y trace number is the
     ## position.
-    proc check(vib: VibWriteOptions; codes: seq[int16]; cols: seq[string]) =
+    proc check(vib: VibWriteOptions, codes: seq[int16], cols: seq[string]) =
       var o = vib
       o.traceOrder = voForces
       let p = dir / "ord.sgy"
@@ -928,37 +1143,70 @@ proc main*() =
         doAssert f.traceKeys(i).traceCode == codes[i], $(i, f.traceKeys(i).traceCode)
         doAssert f.traceKeys(i).channel == float64(i + 1)
         # the samples are those of the named column
-        let want = case cols[i]
-          of "ref": s.samples(vcReference)
-          of "mA": s.samples(vcMassA)
-          of "bA": s.samples(vcBaseplateA)
-          of "mB": s.samples(vcMassB)
-          of "bB": s.samples(vcBaseplateB)
-          of "tm": s.samples(vcTorqueMotor)
-          of "valve": s.samples(vcValve)
-          of "stroke": s.samples(vcMassStroke)
-          of "drive": s.samples(vcDrive)
-          of "c1": s.samples(vvDriveRatio)
-          of "c2": s.samples(vvCycle2)
-          of "gfA": groundForce(s, vsA)
-          else: groundForce(s, vsB)
+        let want =
+          case cols[i]
+          of "ref":
+            s.samples(vcReference)
+          of "mA":
+            s.samples(vcMassA)
+          of "bA":
+            s.samples(vcBaseplateA)
+          of "mB":
+            s.samples(vcMassB)
+          of "bB":
+            s.samples(vcBaseplateB)
+          of "tm":
+            s.samples(vcTorqueMotor)
+          of "valve":
+            s.samples(vcValve)
+          of "stroke":
+            s.samples(vcMassStroke)
+          of "drive":
+            s.samples(vcDrive)
+          of "c1":
+            s.samples(vvDriveRatio)
+          of "c2":
+            s.samples(vvCycle2)
+          of "gfA":
+            groundForce(s, vsA)
+          else:
+            groundForce(s, vsB)
         doAssert bitsEqual(back[i], want), $(i, cols[i])
       f.close()
-    check(VibWriteOptions(), @[21'i16, 18, 19, 20, 258, 257, 261, 262, 263, 264],
-      @["ref", "mB", "bB", "gfB", "mA", "bA", "tm", "valve", "stroke", "drive"])
-    check(VibWriteOptions(groundForce: {vsA, vsB}, cycleValues: true),
+
+    check(
+      VibWriteOptions(),
+      @[21'i16, 18, 19, 20, 258, 257, 261, 262, 263, 264],
+      @["ref", "mB", "bB", "gfB", "mA", "bA", "tm", "valve", "stroke", "drive"],
+    )
+    check(
+      VibWriteOptions(groundForce: {vsA, vsB}, cycleValues: true),
       @[21'i16, 18, 19, 20, 258, 257, 267, 261, 262, 263, 264, 265, 266],
-      @["ref", "mB", "bB", "gfB", "mA", "bA", "gfA", "tm", "valve", "stroke", "drive",
-        "c1", "c2"])
-    check(VibWriteOptions(groundForce: {}), @[21'i16, 18, 19, 258, 257, 261, 262, 263, 264],
-      @["ref", "mB", "bB", "mA", "bA", "tm", "valve", "stroke", "drive"])
-    check(VibWriteOptions(channels: {vcReference, vcMassB, vcBaseplateB}),
-      @[21'i16, 18, 19, 20], @["ref", "mB", "bB", "gfB"])
-    check(VibWriteOptions(channels: {vcMassB, vcValve}, groundForce: {}),
-      @[18'i16, 262], @["mB", "valve"])
-    check(VibWriteOptions(primary: vsA, groundForce: {vsA, vsB}),
+      @[
+        "ref", "mB", "bB", "gfB", "mA", "bA", "gfA", "tm", "valve", "stroke", "drive",
+        "c1", "c2",
+      ],
+    )
+    check(
+      VibWriteOptions(groundForce: {}),
+      @[21'i16, 18, 19, 258, 257, 261, 262, 263, 264],
+      @["ref", "mB", "bB", "mA", "bA", "tm", "valve", "stroke", "drive"],
+    )
+    check(
+      VibWriteOptions(channels: {vcReference, vcMassB, vcBaseplateB}),
+      @[21'i16, 18, 19, 20],
+      @["ref", "mB", "bB", "gfB"],
+    )
+    check(
+      VibWriteOptions(channels: {vcMassB, vcValve}, groundForce: {}),
+      @[18'i16, 262],
+      @["mB", "valve"],
+    )
+    check(
+      VibWriteOptions(primary: vsA, groundForce: {vsA, vsB}),
       @[21'i16, 18, 19, 20, 260, 259, 267, 261, 262, 263, 264],
-      @["ref", "mA", "bA", "gfA", "mB", "bB", "gfB", "tm", "valve", "stroke", "drive"])
+      @["ref", "mA", "bA", "gfA", "mB", "bB", "gfB", "tm", "valve", "stroke", "drive"],
+    )
     # file order is unchanged and explicit
     s.writeSegy(dir / "ord2.sgy", vib = VibWriteOptions(traceOrder: voFile))
     var f = openSeismic(dir / "ord2.sgy", keys = true)
@@ -966,14 +1214,24 @@ proc main*() =
     f.close()
     # SEG-D: the same traces, grouped by channel type as the writer does; one
     # trace per column whichever the order
-    s.writeSegd(dir / "ord.sgd", VibWriteOptions(traceOrder: voForces, cycleValues: true,
-      groundForce: {vsA, vsB}))
+    s.writeSegd(
+      dir / "ord.sgd",
+      VibWriteOptions(traceOrder: voForces, cycleValues: true, groundForce: {vsA, vsB}),
+    )
     f = openSeismic(dir / "ord.sgd", keys = true)
     doAssert f.len == 13
     let back = readBack(f, 13)
-    for want in [s.samples(vcReference), s.samples(vcMassB), s.samples(vcBaseplateB),
-        groundForce(s, vsB), s.samples(vcMassA), s.samples(vcBaseplateA),
-        groundForce(s, vsA), s.samples(vcDrive), s.samples(vvCycle2)]:
+    for want in [
+      s.samples(vcReference),
+      s.samples(vcMassB),
+      s.samples(vcBaseplateB),
+      groundForce(s, vsB),
+      s.samples(vcMassA),
+      s.samples(vcBaseplateA),
+      groundForce(s, vsA),
+      s.samples(vcDrive),
+      s.samples(vvCycle2),
+    ]:
       doAssert anyIt(back, bitsEqual(it, want))
     f.close()
     # the text header lists the traces in the written order

@@ -15,14 +15,23 @@ import parseSSVIB/[sweep, types]
 import vibsynth
 
 proc main*() =
-
   block fractions:
     ## The trigger within 0.02 frames of the true one at several fractions of a frame,
     ## and the sweep's start and rate within 0.001.
-    for (pre, f0, rate) in [(520.03, 20.0, 30.0), (600.5, 20.0, 30.0), (700.94, 20.0, 30.0),
-        (823.4, 8.0, 12.0), (520.5, 6.0, 8.0), (650.25, 31.25, 5.5)]:
-      let syn = SynthVib(preTrigger: pre, startHz: f0, rateHzPerS: rate,
-        afterTrigger: (if f0 < 10: 12000 else: 6000))
+    for (pre, f0, rate) in [
+      (520.03, 20.0, 30.0),
+      (600.5, 20.0, 30.0),
+      (700.94, 20.0, 30.0),
+      (823.4, 8.0, 12.0),
+      (520.5, 6.0, 8.0),
+      (650.25, 31.25, 5.5),
+    ]:
+      let syn = SynthVib(
+        preTrigger: pre,
+        startHz: f0,
+        rateHzPerS: rate,
+        afterTrigger: (if f0 < 10: 12000 else: 6000),
+      )
       let fit = fitSweep(synthRef(syn))
       doAssert fit.valid, $(pre, f0, rate)
       doAssert abs(fit.triggerFrame - pre) < 0.02, $(pre, fit.triggerFrame)
@@ -33,8 +42,13 @@ proc main*() =
 
   block intervals:
     ## The same sweep at another interval: the frequencies follow the interval.
-    let syn = SynthVib(preTrigger: 400.25, intervalUs: 1000, startHz: 5.0,
-      rateHzPerS: 6.0, afterTrigger: 12000)
+    let syn = SynthVib(
+      preTrigger: 400.25,
+      intervalUs: 1000,
+      startHz: 5.0,
+      rateHzPerS: 6.0,
+      afterTrigger: 12000,
+    )
     let fit = fitSweep(synthRef(syn), 1000.0)
     doAssert fit.valid and abs(fit.triggerFrame - 400.25) < 0.02
     doAssert abs(fit.startHz - 5.0) < 0.001 and abs(fit.rateHzPerS - 6.0) < 0.001
@@ -54,7 +68,8 @@ proc main*() =
     var quiet = synthRef(SynthVib(preTrigger: 611.25))
     var noisy = quiet
     for i in 0 ..< noisy.len:
-      if abs(int(noisy[i])) > 60: # no sign flips: a noise that makes crossings is no sweep
+      if abs(int(noisy[i])) > 60:
+        # no sign flips: a noise that makes crossings is no sweep
         noisy[i] = int16(int(noisy[i]) + r.rand(-40 .. 40))
     let a = fitSweep(quiet)
     let b = fitSweep(noisy)
@@ -67,6 +82,7 @@ proc main*() =
     proc isNone(fit: VibSweep) =
       doAssert not fit.valid and fit.triggerFrame.isNaN and fit.startHz.isNaN and
         fit.rateHzPerS.isNaN and fit.triggerSigmaFrames.isNaN
+
     var pulse = newSeq[int16](3000)
     for i in 100 .. 130:
       pulse[i] = int16(20000 - 300 * (i - 100))
@@ -75,7 +91,8 @@ proc main*() =
     isNone fitSweep(newSeq[int16](0))
     isNone fitSweep(@[int16 5])
     var constant = newSeq[int16](3000)
-    for x in constant.mitems: x = 100
+    for x in constant.mitems:
+      x = 100
     isNone fitSweep(constant)
     let cubic = fitSweep(synthRef(SynthVib(cubicHzPerS2: 40)))
     isNone cubic
@@ -93,7 +110,8 @@ proc main*() =
     # white noise has crossings and no phase
     var r = initRand(31)
     var noise = newSeq[int16](20000)
-    for x in noise.mitems: x = int16(r.rand(-3000 .. 3000))
+    for x in noise.mitems:
+      x = int16(r.rand(-3000 .. 3000))
     let wn = fitSweep(noise)
     doAssert wn.crossings > 200 and not wn.valid
     # intervals that are not positive and finite: invalid, not an exception
@@ -105,8 +123,10 @@ proc main*() =
     ## Crossings: a sign change between two frames; a zero counts as non-negative.
     doAssert fitSweep(@[int16 -1, 0, 0, -1]).crossings == 1 # the second is no crossing:
     # no positive sample came before the change to negative
-    doAssert fitSweep(@[int16 0, 0, -5, 5, -5]).crossings == 2 # a zero run, then negative
-    doAssert fitSweep(@[int16 3, 0, -1]).crossings == 1 # after a positive sample it counts
+    doAssert fitSweep(@[int16 0, 0, -5, 5, -5]).crossings == 2
+      # a zero run, then negative
+    doAssert fitSweep(@[int16 3, 0, -1]).crossings == 1
+      # after a positive sample it counts
     doAssert fitSweep(@[int16 1, 0, 0, 1]).crossings == 0
     doAssert fitSweep(@[int16 1, -1, 1, -1, 1]).crossings == 4
     doAssert fitSweep(@[int16 -32768, 32767, -32768]).crossings == 2
@@ -123,9 +143,15 @@ proc main*() =
   block negativeStart:
     ## A reference that starts negative (the sign of the recording) gives the same
     ## trigger and start frequency as one that starts positive.
-    for (pre, f0, rate) in [(600.37, 6.0, 8.0), (600.37, 8.0, 8.0), (600.37, 20.0, 30.0)]:
-      let syn = SynthVib(preTrigger: pre, startHz: f0, rateHzPerS: rate,
-        afterTrigger: (if f0 < 10: 12000 else: 6000))
+    for (pre, f0, rate) in [
+      (600.37, 6.0, 8.0), (600.37, 8.0, 8.0), (600.37, 20.0, 30.0)
+    ]:
+      let syn = SynthVib(
+        preTrigger: pre,
+        startHz: f0,
+        rateHzPerS: rate,
+        afterTrigger: (if f0 < 10: 12000 else: 6000),
+      )
       let pos = synthRef(syn)
       var neg = pos
       for x in neg.mitems:

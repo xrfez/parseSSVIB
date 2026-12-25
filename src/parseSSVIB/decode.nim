@@ -40,33 +40,35 @@ const
   DefaultIntervalUs = 500.0
   KindOther = "a .vib file of another kind"
 
-func raiseFormat(msg: string; offset: int64 = -1) {.noinline, noreturn.} =
+func raiseFormat(msg: string, offset: int64 = -1) {.noinline, noreturn.} =
   ## Raises a `VibFormatError` with the file offset of the problem.
   var e = newException(VibFormatError, msg)
   e.offset = offset
   raise e
 
-func raiseIncomplete(msg: string; offset: int64 = -1) {.noinline, noreturn.} =
+func raiseIncomplete(msg: string, offset: int64 = -1) {.noinline, noreturn.} =
   ## Raises a `VibIncompleteError` with the file offset of the problem.
   var e = newException(VibIncompleteError, msg)
   e.offset = offset
   raise e
 
-func u16le(b: openArray[byte]; at: int): uint16 {.inline.} =
+func u16le(b: openArray[byte], at: int): uint16 {.inline.} =
   uint16(b[at]) or (uint16(b[at + 1]) shl 8)
 
-func u32le(b: openArray[byte]; at: int): uint32 {.inline.} =
+func u32le(b: openArray[byte], at: int): uint32 {.inline.} =
   uint32(b[at]) or (uint32(b[at + 1]) shl 8) or (uint32(b[at + 2]) shl 16) or
     (uint32(b[at + 3]) shl 24)
 
-func f32le(b: openArray[byte]; at: int): float32 {.inline.} =
+func f32le(b: openArray[byte], at: int): float32 {.inline.} =
   cast[float32](u32le(b, at))
 
 func vibKind*(head: openArray[byte]): VibKind =
   ## The kind of file that starts with `head` (4 bytes are enough): `vkSignature` for
   ## `VIB` and 11, `vkOther` for `VIB` and another number, `vkNotVib` for anything
   ## else, also a `head` shorter than 4 bytes. Never raises.
-  if head.len < 4 or head[0] != byte('V') or head[1] != byte('I') or head[2] != byte('B'):
+  if head.len < 4 or head[0] != byte('V') or head[1] != byte('I') or head[2] != byte(
+    'B'
+  ):
     vkNotVib
   elif head[3] == VibSignatureKind:
     vkSignature
@@ -78,9 +80,12 @@ func isLeapYear(y: int): bool =
 
 func daysInMonth(y, m: int): int =
   case m
-  of 2: (if isLeapYear(y): 29 else: 28)
-  of 4, 6, 9, 11: 30
-  else: 31
+  of 2:
+    (if isLeapYear(y): 29 else: 28)
+  of 4, 6, 9, 11:
+    30
+  else:
+    31
 
 func validTime(t: VibTime): bool =
   ## A valid date and time of day: years 1970 to 9999, a second up to 60.
@@ -89,22 +94,37 @@ func validTime(t: VibTime): bool =
     t.minute in 0 .. 59 and t.second in 0 .. 60 and t.nanosecond in 0 .. 999_999_999
 
 func startOf(b: openArray[byte]): VibTime =
-  VibTime(second: int(b[40]), minute: int(b[41]), hour: int(b[42]), day: int(b[43]),
-    month: int(b[44]), year: int(u16le(b, 45)))
+  VibTime(
+    second: int(b[40]),
+    minute: int(b[41]),
+    hour: int(b[42]),
+    day: int(b[43]),
+    month: int(b[44]),
+    year: int(u16le(b, 45)),
+  )
 
 func looksLikeVib*(head: openArray[byte]): bool =
   ## True when `head` starts as a signature record: `VIB`, 11, at least 47 bytes and
   ## a valid start date and time. Never raises. For a file list that only has the
   ## start of each file.
-  result = vibKind(head) == vkSignature and head.len >= VibHeaderBytes and
+  result =
+    vibKind(head) == vkSignature and head.len >= VibHeaderBytes and
     validTime(startOf(head))
 
 func posixSeconds*(t: VibTime): int64 =
   ## UTC POSIX seconds of `t`, without its nanoseconds. Exact.
-  let y = if t.month <= 2: t.year - 1 else: t.year
+  let y =
+    if t.month <= 2:
+      t.year - 1
+    else:
+      t.year
   let era = (if y >= 0: y else: y - 399) div 400
   let yoe = y - era * 400
-  let mp = if t.month > 2: t.month - 3 else: t.month + 9
+  let mp =
+    if t.month > 2:
+      t.month - 3
+    else:
+      t.month + 9
   let doy = (153 * mp + 2) div 5 + t.day - 1
   let doe = yoe * 365 + yoe div 4 - yoe div 100 + doy
   let days = int64(era) * 146097 + int64(doe) - 719468
@@ -118,14 +138,14 @@ func posixTime*(t: VibTime): float64 =
 func `$`*(t: VibTime): string =
   ## ISO 8601 with microseconds, `2001-02-03T04:05:06.789000Z`.
   intToStr(t.year, 4) & "-" & intToStr(t.month, 2) & "-" & intToStr(t.day, 2) & "T" &
-    intToStr(t.hour, 2) & ":" & intToStr(t.minute, 2) & ":" & intToStr(t.second, 2) &
-    "." & intToStr(t.nanosecond div 1000, 6) & "Z"
+    intToStr(t.hour, 2) & ":" & intToStr(t.minute, 2) & ":" & intToStr(t.second, 2) & "." &
+    intToStr(t.nanosecond div 1000, 6) & "Z"
 
 func serialText(serial: int64): string =
   let s = $serial
   repeat('0', max(0, 4 - s.len)) & s
 
-func vibFileStem*(s: VibShot; serial: int64): string =
+func vibFileStem*(s: VibShot, serial: int64): string =
   ## A file name (without extension) for output made from `s`: the controller's
   ## serial, zero-padded to four digits (a serial above 9999 gives a wider stem), the
   ## time and `_vib`. The serial is not in the file: the caller says it (see
@@ -136,10 +156,12 @@ func vibFileStem*(s: VibShot; serial: int64): string =
   ## began: `0042_20010203T040506Z_vib`. Holds no character Windows forbids. Raises
   ## `ValueError` for a negative serial.
   if serial < 0:
-    raise newException(ValueError, "the controller serial must not be negative, not " &
-      $serial)
+    raise newException(
+      ValueError, "the controller serial must not be negative, not " & $serial
+    )
   let t = if s.triggerKnown: s.trigger else: s.start
-  result = serialText(serial) & "_" & intToStr(t.year, 4) & intToStr(t.month, 2) &
+  result =
+    serialText(serial) & "_" & intToStr(t.year, 4) & intToStr(t.month, 2) &
     intToStr(t.day, 2) & "T" & intToStr(t.hour, 2) & intToStr(t.minute, 2) &
     intToStr(t.second, 2)
   if s.triggerKnown:
@@ -161,25 +183,31 @@ func serialFromPath*(path: string): int64 =
   ## digits too: the caller checks the layout). A convenience: the caller decides what
   ## the serial is.
   let folder = splitPath(splitPath(splitPath(path).head).head).tail
-  if folder.len == 4 and folder.allCharsInSet(Digits): digitsValue(folder) else: -1
+  if folder.len == 4 and folder.allCharsInSet(Digits):
+    digitsValue(folder)
+  else:
+    -1
 
 func nameNumberOf*(path: string): int64 =
   ## The digits of a `NNNN.VIB` file name (1 to 9 digits; the extension in any case),
   ## else -1. The controller counts its `.vib` files with them.
   let (_, name, ext) = splitFile(path)
-  if ext.toLowerAscii == ".vib": digitsValue(name) else: -1
+  if ext.toLowerAscii == ".vib":
+    digitsValue(name)
+  else:
+    -1
 
 func len*(s: VibShot): int =
   ## Frames present.
   s.data[vcReference].len
 
-func samples*(s: VibShot; c: VibChannel): seq[float32] =
+func samples*(s: VibShot, c: VibChannel): seq[float32] =
   ## The counts of channel `c` as `float32`; every 16-bit count is exact.
   result = newSeq[float32](s.data[c].len)
   for i, v in s.data[c]:
     result[i] = float32(v)
 
-func samples*(s: VibShot; v: VibCycleValue): seq[float32] =
+func samples*(s: VibShot, v: VibCycleValue): seq[float32] =
   ## The per-cycle value `v` as stored.
   s.cycle[v]
 
@@ -196,7 +224,7 @@ func triggerWindow*(s: VibShot): tuple[lo, hi: float64] =
   else:
     result = (base + 0.2, base + 1.5)
 
-proc setTrigger*(s: var VibShot; t: VibTime; frame = NaN) =
+proc setTrigger*(s: var VibShot, t: VibTime, frame = NaN) =
   ## Records the trigger time from elsewhere (the `.dat` file of the sweep): `t`, UTC.
   ## `frame` is the trigger as a fractional frame and replaces the estimate (source
   ## `tsGiven`, no uncertainty); NaN keeps the estimate. Raises `ValueError` for a
@@ -205,8 +233,10 @@ proc setTrigger*(s: var VibShot; t: VibTime; frame = NaN) =
     raise newException(ValueError, "the trigger time " & $t & " is not a valid date")
   if not frame.isNaN:
     if not (frame >= 0 and frame <= float64(s.len)):
-      raise newException(ValueError, "the trigger frame " & $frame &
-        " is outside the shot's " & $s.len & " frames")
+      raise newException(
+        ValueError,
+        "the trigger frame " & $frame & " is outside the shot's " & $s.len & " frames",
+      )
     s.triggerFrame = frame
     s.triggerSigmaFrames = NaN
     s.triggerSource = tsGiven
@@ -215,37 +245,59 @@ proc setTrigger*(s: var VibShot; t: VibTime; frame = NaN) =
 
 proc checkInterval(v: float64) =
   if not (v > 0 and v < Inf):
-    raise newException(ValueError, "the sample interval must be positive and finite, " &
-      "not " & $v)
+    raise newException(
+      ValueError, "the sample interval must be positive and finite, " & "not " & $v
+    )
 
-proc fillInfo(s: var VibInfo; head: openArray[byte]; fileSize: int64; interval: float64;
-    strictTail: bool) =
+proc fillInfo(
+    s: var VibInfo,
+    head: openArray[byte],
+    fileSize: int64,
+    interval: float64,
+    strictTail: bool,
+) =
   ## The checks every reader makes, in order, and the fields of `s` that come from
   ## the header and the size. `head` holds the first `min(fileSize, 47)` bytes at
   ## least. With `strictTail` a partial last frame raises `VibIncompleteError`.
   checkInterval(interval)
   if fileSize > MaxVibBytes:
-    raiseFormat("the file is " & $fileSize & " bytes, larger than any .vib file " &
-      "(the limit is " & $MaxVibBytes & ")", 0)
+    raiseFormat(
+      "the file is " & $fileSize & " bytes, larger than any .vib file " &
+        "(the limit is " & $MaxVibBytes & ")",
+      0,
+    )
   if fileSize < 4 or head.len < 4 or vibKind(head) == vkNotVib:
-    raiseFormat((if fileSize == 0: "the file is empty" else: "the file is " & $fileSize &
-      " bytes") & ": not a .vib file (it must start with VIB)", 0)
+    raiseFormat(
+      (
+        if fileSize == 0: "the file is empty"
+        else: "the file is " & $fileSize & " bytes"
+      ) & ": not a .vib file (it must start with VIB)",
+      0,
+    )
   let kind = int(head[3])
   if kind != VibSignatureKind:
     if kind == 6:
-      raiseFormat(KindOther & " (6 values per record, 36-byte records): not a " &
-        "signature record", 3)
+      raiseFormat(
+        KindOther & " (6 values per record, 36-byte records): not a " &
+          "signature record",
+        3,
+      )
     else:
-      raiseFormat("a .vib file with " & $kind & " values per frame, a kind not known",
-        3)
+      raiseFormat(
+        "a .vib file with " & $kind & " values per frame, a kind not known", 3
+      )
   if fileSize < VibHeaderBytes or head.len < VibHeaderBytes:
-    raiseIncomplete("the header is cut short: the file is " & $fileSize &
-      " bytes, the header 47", fileSize)
+    raiseIncomplete(
+      "the header is cut short: the file is " & $fileSize & " bytes, the header 47",
+      fileSize,
+    )
   let start = startOf(head)
   if not validTime(start):
-    raiseFormat("the start time is not a valid date (" & $start.year & "-" &
-      $start.month & "-" & $start.day & " " & $start.hour & ":" & $start.minute & ":" &
-      $start.second & ")", 40)
+    raiseFormat(
+      "the start time is not a valid date (" & $start.year & "-" & $start.month & "-" &
+        $start.day & " " & $start.hour & ":" & $start.minute & ":" & $start.second & ")",
+      40,
+    )
   let body = fileSize - VibHeaderBytes
   let frames = int(body div VibFrameBytes)
   let tail = int(body mod VibFrameBytes)
@@ -276,8 +328,9 @@ proc fillInfo(s: var VibInfo; head: openArray[byte]; fileSize: int64; interval: 
       raiseIncomplete(why, fileSize - tail)
     s.incompleteWhy = why
 
-proc parseVibInfo*(head: openArray[byte]; fileSize: int64;
-    sampleIntervalUs = DefaultIntervalUs): VibInfo =
+proc parseVibInfo*(
+    head: openArray[byte], fileSize: int64, sampleIntervalUs = DefaultIntervalUs
+): VibInfo =
   ## Everything about a file but its samples, from `head` (its first
   ## `min(fileSize, 47)` bytes at least) and the file's size. A file that ends inside
   ## a frame is not refused: `complete` is false with the reason in words. Raises
@@ -290,14 +343,16 @@ proc parseVibInfo*(head: openArray[byte]; fileSize: int64;
   result = VibInfo()
   fillInfo(result, head, fileSize, sampleIntervalUs, false)
 
-proc parseVibInfo*(data: openArray[byte]; sampleIntervalUs = DefaultIntervalUs): VibInfo =
+proc parseVibInfo*(
+    data: openArray[byte], sampleIntervalUs = DefaultIntervalUs
+): VibInfo =
   ## `parseVibInfo` of a whole file held in memory.
   parseVibInfo(data, int64(data.len), sampleIntervalUs)
 
-proc fileError(path: string; e: ref Exception) {.noinline, noreturn.} =
+proc fileError(path: string, e: ref Exception) {.noinline, noreturn.} =
   raise newException(IOError, "cannot read " & path & ": " & e.msg)
 
-proc readVibInfo*(path: string; sampleIntervalUs = DefaultIntervalUs): VibInfo =
+proc readVibInfo*(path: string, sampleIntervalUs = DefaultIntervalUs): VibInfo =
   ## The `VibInfo` of the file at `path`, reading its first 47 bytes and nothing else
   ## (see `parseVibInfo`); `nameNumber` is set from the name. A file larger than
   ## `MaxVibBytes` raises `VibFormatError`; one that cannot be read, `IOError` with the
@@ -319,13 +374,19 @@ proc readVibInfo*(path: string; sampleIntervalUs = DefaultIntervalUs): VibInfo =
   except IOError as e:
     fileError(path, e)
   if got != int(min(size, int64(head.len))):
-    raise newException(IOError, "cannot read " & path & ": the file changed while it " &
-      "was read")
+    raise newException(
+      IOError, "cannot read " & path & ": the file changed while it " & "was read"
+    )
   result = parseVibInfo(head.toOpenArray(0, got - 1), size, sampleIntervalUs)
   result.nameNumber = nameNumberOf(path)
 
-proc decodeInto*(s: var VibShot; data: openArray[byte]; allowIncomplete = false;
-    sampleIntervalUs = DefaultIntervalUs; findTrigger = true) =
+proc decodeInto*(
+    s: var VibShot,
+    data: openArray[byte],
+    allowIncomplete = false,
+    sampleIntervalUs = DefaultIntervalUs,
+    findTrigger = true,
+) =
   ## Decodes the bytes of a `.vib` file into `s`, which a caller keeps between files:
   ## its sample arrays are reused, so after the first few files nothing is allocated
   ## (the sweep fit allocates nothing either). `s` holds nothing useful after an
@@ -369,16 +430,26 @@ proc decodeInto*(s: var VibShot; data: openArray[byte]; allowIncomplete = false;
       s.triggerSigmaFrames = s.sweep.triggerSigmaFrames
       s.triggerSource = tsEstimated
 
-proc parseVib*(data: openArray[byte]; allowIncomplete = false;
-    sampleIntervalUs = DefaultIntervalUs; findTrigger = true): VibShot =
+proc parseVib*(
+    data: openArray[byte],
+    allowIncomplete = false,
+    sampleIntervalUs = DefaultIntervalUs,
+    findTrigger = true,
+): VibShot =
   ## Decodes the bytes of a `.vib` file; see `decodeInto`. `sampleIntervalUs` is the
   ## interval of the frames: the file does not state it, so this is an assumption of
   ## the caller (500 us for every file seen).
   result = VibShot()
   decodeInto(result, data, allowIncomplete, sampleIntervalUs, findTrigger)
 
-proc readVibInto*(path: string; s: var VibShot; buffer: var seq[byte];
-    allowIncomplete = false; sampleIntervalUs = DefaultIntervalUs; findTrigger = true) =
+proc readVibInto*(
+    path: string,
+    s: var VibShot,
+    buffer: var seq[byte],
+    allowIncomplete = false,
+    sampleIntervalUs = DefaultIntervalUs,
+    findTrigger = true,
+) =
   ## Reads the file at `path` into `buffer` (which the caller keeps for the next file)
   ## and decodes it into `s`; see `decodeInto`. Sets `nameNumber` from the name. A file
   ## larger than `MaxVibBytes` raises `VibFormatError` before it is read; one that
@@ -401,8 +472,12 @@ proc readVibInto*(path: string; s: var VibShot; buffer: var seq[byte];
   decodeInto(s, buffer, allowIncomplete, sampleIntervalUs, findTrigger)
   s.nameNumber = nameNumberOf(path)
 
-proc readVib*(path: string; allowIncomplete = false; sampleIntervalUs = DefaultIntervalUs;
-    findTrigger = true): VibShot =
+proc readVib*(
+    path: string,
+    allowIncomplete = false,
+    sampleIntervalUs = DefaultIntervalUs,
+    findTrigger = true,
+): VibShot =
   ## Reads and decodes the file at `path` (see `decodeInto`); `nameNumber` is set from
   ## the name.
   var buffer: seq[byte] = @[]

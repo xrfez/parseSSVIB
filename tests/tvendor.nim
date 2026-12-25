@@ -25,15 +25,21 @@ import vibsynth
 
 const
   MapDir = currentSourcePath().parentDir.parentDir / "vendormaps"
-  made = VibScale(accMvPerCount: 0.5, torquePctPerCount: 0.125, lvdtFactor: 8000.0,
-    drivePerCount: 0.0625) ## made-up constants, exact in binary
-  trig = VibTime(year: 2001, month: 2, day: 3, hour: 4, minute: 5, second: 6,
-    nanosecond: 789_000_000)
+  made = VibScale(
+    accMvPerCount: 0.5,
+    torquePctPerCount: 0.125,
+    lvdtFactor: 8000.0,
+    drivePerCount: 0.0625,
+  ) ## made-up constants, exact in binary
+  trig = VibTime(
+    year: 2001, month: 2, day: 3, hour: 4, minute: 5, second: 6, nanosecond: 789_000_000
+  )
 
 proc registry(): VendorRegistry =
   var log: DiagLog
-  result.loadVendorMaps([MapDir / "parseSSVIB-segy-1.nif", MapDir / "parseSSVIB-segd-1.nif"],
-    log)
+  result.loadVendorMaps(
+    [MapDir / "parseSSVIB-segy-1.nif", MapDir / "parseSSVIB-segd-1.nif"], log
+  )
   doAssert log.len == 0, $log
 
 proc byName(b: VendorBlock): Table[string, VendorValue] =
@@ -47,7 +53,7 @@ proc stanzaBlocks(f: SeismicFile): seq[seq[byte]] =
     if st.isBinary and not st.isUserData:
       result.add ext.data[st.dataStart ..< st.dataStart + st.byteCount]
 
-proc blocksOf(f: SeismicFile; reg: VendorRegistry): seq[VendorBlock] =
+proc blocksOf(f: SeismicFile, reg: VendorRegistry): seq[VendorBlock] =
   var log: DiagLog
   if f.kind == skSegy:
     result = reg.decodeVendorAreas(f.index.segy, log)
@@ -63,7 +69,7 @@ proc rawBlocks(f: SeismicFile): seq[seq[byte]] =
     for rec in f.index.segdRecords:
       result.add rec.external
 
-proc readBack(f: SeismicFile; n: int): seq[seq[float32]] =
+proc readBack(f: SeismicFile, n: int): seq[seq[float32]] =
   var log: DiagLog
   let x = f.readTraces(0 ..< n, log)
   doAssert log.len == 0
@@ -75,41 +81,60 @@ proc readBack(f: SeismicFile; n: int): seq[seq[float32]] =
 proc near(a, b: float64): bool =
   abs(a - b) <= 1e-9 * max(1.0, abs(b))
 
-proc unixOf(year: int; month: Month; day, hour, minute, second: int): int64 =
+proc unixOf(year: int, month: Month, day, hour, minute, second: int): int64 =
   dateTime(year, month, day, hour, minute, second, zone = utc()).toTime.toUnix
 
-proc intCheck(v: Table[string, VendorValue]; name: string; want: SomeInteger) =
+proc intCheck(v: Table[string, VendorValue], name: string, want: SomeInteger) =
   doAssert name in v and v[name].intVal == int64(want), name & " " & $want
 
-proc recordOf(s: VibShot; o: VibWriteOptions): int64 =
-  if o.record >= 0: o.record elif s.nameNumber >= 0: s.nameNumber else: 1
+proc recordOf(s: VibShot, o: VibWriteOptions): int64 =
+  if o.record >= 0:
+    o.record
+  elif s.nameNumber >= 0:
+    s.nameNumber
+  else:
+    1
 
 proc firstOf(o: VibWriteOptions): int =
   if o.externalConverter: o.converterCut else: 0
 
 proc cutWords(why: string): string =
-  if why.len <= 76: why
+  if why.len <= 76:
+    why
   else:
     let at = why.rfind(' ', 0, 76)
-    if at > 0: why[0 ..< at] else: why[0 ..< 76]
+    if at > 0:
+      why[0 ..< at]
+    else:
+      why[0 ..< 76]
 
-proc checkFields(v: Table[string, VendorValue]; s: VibShot; o: VibWriteOptions;
-    traces: int) =
+proc checkFields(
+    v: Table[string, VendorValue], s: VibShot, o: VibWriteOptions, traces: int
+) =
   ## Every field of the block but the table's entries, by name, against the shot and the
   ## options.
-  proc intF(name: string; want: SomeInteger) =
-    doAssert name in v and v[name].intVal == int64(want), name & " " & $want & " " &
-      (if name in v: $v[name].intVal else: "missing")
-  proc optF(name: string; want: int64) =
+  proc intF(name: string, want: SomeInteger) =
+    doAssert name in v and v[name].intVal == int64(want),
+      name & " " & $want & " " & (if name in v: $v[name].intVal else: "missing")
+
+  proc optF(name: string, want: int64) =
     ## A field with the sentinel 0xFFFFFFFF: absent when none.
-    if want < 0: doAssert name notin v, name
-    else: intF name, want
-  proc floatF(name: string; want: float64) =
+    if want < 0:
+      doAssert name notin v, name
+    else:
+      intF name, want
+
+  proc floatF(name: string, want: float64) =
     doAssert name in v, name & " missing"
-    if want.isNaN: doAssert v[name].floatVal.isNaN, name
-    else: doAssert near(v[name].floatVal, want), name & " " & $want & " " & $v[name].floatVal
-  proc flagsF(name: string; want: seq[string]) =
+    if want.isNaN:
+      doAssert v[name].floatVal.isNaN, name
+    else:
+      doAssert near(v[name].floatVal, want),
+        name & " " & $want & " " & $v[name].floatVal
+
+  proc flagsF(name: string, want: seq[string]) =
     doAssert v[name].flags == want, name & " " & $v[name].flags
+
   let first = firstOf(o)
   let hasTrigger = not s.triggerFrame.isNaN
   let atTrigger = o.timeAxis == vaTrigger and hasTrigger
@@ -131,11 +156,18 @@ proc checkFields(v: Table[string, VendorValue]; s: VibShot; o: VibWriteOptions;
   intF "samples", s.len - first
   intF "tailBytes", s.tailBytes
   floatF "sampleIntervalUs", s.sampleIntervalUs
-  floatF "t0Ms", (float64(first) - (if atTrigger: s.triggerFrame else: 0.0)) *
-    s.sampleIntervalUs / 1000
+  floatF "t0Ms",
+    (float64(first) - (if atTrigger: s.triggerFrame else: 0.0)) * s.sampleIntervalUs /
+      1000
   # the clock of t = 0, from the standard library's calendar
-  let startUnix = unixOf(s.start.year, Month(s.start.month), s.start.day,
-    s.start.hour, s.start.minute, s.start.second)
+  let startUnix = unixOf(
+    s.start.year,
+    Month(s.start.month),
+    s.start.day,
+    s.start.hour,
+    s.start.minute,
+    s.start.second,
+  )
   var seconds = startUnix
   var nanos = 0'i64
   if s.triggerKnown and hasTrigger:
@@ -149,15 +181,20 @@ proc checkFields(v: Table[string, VendorValue]; s: VibShot; o: VibWriteOptions;
   intF "timeZeroSeconds", seconds
   intF "timeZeroNanosecond", nanos
   intF "timeAxis", ord(o.timeAxis)
-  doAssert v["timeAxis"].label == (if o.timeAxis == vaTrigger: "trigger" else: "first frame")
+  doAssert v["timeAxis"].label ==
+    (if o.timeAxis == vaTrigger: "trigger" else: "first frame")
   intF "timeZero", (if atTrigger: 0 else: 1)
   intF "triggerSource", ord(s.triggerSource)
   intF "triggerKnown", ord(s.triggerKnown)
   floatF "triggerFrame", s.triggerFrame
   floatF "triggerSigmaFrames", s.triggerSigmaFrames
-  for name in ["triggerYear", "triggerMonth", "triggerDay", "triggerHour", "triggerMinute",
-      "triggerSecond", "triggerNanosecond"]:
-    if not s.triggerKnown: doAssert name notin v, name # the (when) group is absent
+  for name in [
+    "triggerYear", "triggerMonth", "triggerDay", "triggerHour", "triggerMinute",
+    "triggerSecond", "triggerNanosecond",
+  ]:
+    if not s.triggerKnown:
+      doAssert name notin v, name
+      # the (when) group is absent
   if s.triggerKnown:
     intF "triggerYear", s.trigger.year
     intF "triggerMonth", s.trigger.month
@@ -179,19 +216,24 @@ proc checkFields(v: Table[string, VendorValue]; s: VibShot; o: VibWriteOptions;
   intF "removeMean", ord(o.removeMean)
   intF "cycleValues", ord(o.cycleValues)
   var sets: seq[string] = @[]
-  if vsA in o.groundForce: sets.add "setA"
-  if vsB in o.groundForce: sets.add "setB"
+  if vsA in o.groundForce:
+    sets.add "setA"
+  if vsB in o.groundForce:
+    sets.add "setB"
   flagsF "groundForce", sets
   intF "primary", ord(o.primary)
   doAssert v["primary"].label == $o.primary
   intF "traceOrder", ord(o.traceOrder)
   intF "externalConverter", ord(o.externalConverter)
   intF "segdReference", ord(o.segdReference)
-  let names = ["reference", "baseplateA", "massA", "baseplateB", "massB", "torqueMotor",
-    "valve", "massStroke", "drive"]
+  let names = [
+    "reference", "baseplateA", "massA", "baseplateB", "massB", "torqueMotor", "valve",
+    "massStroke", "drive",
+  ]
   var chans: seq[string] = @[]
   for c in VibChannel:
-    if c in o.channels: chans.add names[ord(c)]
+    if c in o.channels:
+      chans.add names[ord(c)]
   flagsF "channels", chans
   floatF "accMvPerCount", o.scale.accMvPerCount
   floatF "torquePctPerCount", o.scale.torquePctPerCount
@@ -218,7 +260,9 @@ proc checkFields(v: Table[string, VendorValue]; s: VibShot; o: VibWriteOptions;
   doAssert v["incompleteWhy"].text == cutWords(s.incompleteWhy)
   doAssert ("traceChannel[" & $traces & "]") notin v # the repeat count is `traces`
 
-proc checkRebuilt(v: Table[string, VendorValue]; f: SeismicFile; s: VibShot; traces: int) =
+proc checkRebuilt(
+    v: Table[string, VendorValue], f: SeismicFile, s: VibShot, traces: int
+) =
   ## Every written trace, rebuilt in float64 from the shot's counts and its table
   ## entry, equals the file's samples bit for bit.
   let first = int(v["firstFrame"].intVal)
@@ -230,7 +274,8 @@ proc checkRebuilt(v: Table[string, VendorValue]; f: SeismicFile; s: VibShot; tra
     # the file's trace that this entry describes: the entry's channel is its number
     var at = -1
     for j in 0 ..< traces:
-      if f.traceKeys(j).channel == float64(v["traceChannel" & k].intVal): at = j
+      if f.traceKeys(j).channel == float64(v["traceChannel" & k].intVal):
+        at = j
     doAssert at >= 0 and v["traceChannel" & k].intVal == i + 1
     if f.kind == skSegy:
       doAssert at == i and f.traceKeys(at).traceCode == v["traceCode" & k].intVal
@@ -240,43 +285,71 @@ proc checkRebuilt(v: Table[string, VendorValue]; f: SeismicFile; s: VibShot; tra
     for j in 0 ..< n:
       var want: float32
       case src
-      of 0 .. 8: want = float32(fa * (float64(s.data[VibChannel(src)][first + j]) - ma))
-      of 9, 10: want = float32(fa * (float64(s.cycle[VibCycleValue(src - 9)][first + j]) - ma))
+      of 0 .. 8:
+        want = float32(fa * (float64(s.data[VibChannel(src)][first + j]) - ma))
+      of 9, 10:
+        want = float32(fa * (float64(s.cycle[VibCycleValue(src - 9)][first + j]) - ma))
       else:
-        let (bp, rm) = if src == 11: (vcBaseplateA, vcMassA) else: (vcBaseplateB, vcMassB)
-        want = float32(fa * (float64(s.data[bp][first + j]) - ma) +
-          fb * (float64(s.data[rm][first + j]) - mb))
-      doAssert cast[uint32](back[at][j]) == cast[uint32](want), "trace " & $i & " frame " & $j
-    if src <= 10: doAssert fb.isNaN and mb.isNaN
+        let (bp, rm) =
+          if src == 11:
+            (vcBaseplateA, vcMassA)
+          else:
+            (vcBaseplateB, vcMassB)
+        want = float32(
+          fa * (float64(s.data[bp][first + j]) - ma) +
+            fb * (float64(s.data[rm][first + j]) - mb)
+        )
+      doAssert cast[uint32](back[at][j]) == cast[uint32](want),
+        "trace " & $i & " frame " & $j
+    if src <= 10:
+      doAssert fb.isNaN and mb.isNaN
     inc seen
   doAssert seen == traces
 
-type Case = tuple[name: string; shot: VibShot; opts: VibWriteOptions]
+type Case = tuple[name: string, shot: VibShot, opts: VibWriteOptions]
 
-proc caseList(base: VibShot; syn: SynthVib): seq[Case] =
+proc caseList(base: VibShot, syn: SynthVib): seq[Case] =
   ## The option sets of the file tests, each with the shot it is written from.
   result = @[]
   var named = base
   named.nameNumber = 5
   result.add ("defaults", named, VibWriteOptions())
-  result.add ("physical", base, VibWriteOptions(units: vuPhysical, scale: made,
-    removeMean: true, cycleValues: true, groundForce: {vsA, vsB}, primary: vsA,
-    traceOrder: voForces, record: 12, controllerSerial: 9, datFileNumber: 3))
+  result.add (
+    "physical",
+    base,
+    VibWriteOptions(
+      units: vuPhysical,
+      scale: made,
+      removeMean: true,
+      cycleValues: true,
+      groundForce: {vsA, vsB},
+      primary: vsA,
+      traceOrder: voForces,
+      record: 12,
+      controllerSerial: 9,
+      datFileNumber: 3,
+    ),
+  )
   result.add ("record axis", base, VibWriteOptions(timeAxis: vaRecord))
   let noFit = parseVib(synthVib(syn), findTrigger = false)
   result.add ("no trigger", noFit, VibWriteOptions())
   var given = noFit
   given.setTrigger(trig, 100.5)
   result.add ("given trigger", given, VibWriteOptions(timeAxis: vaRecord))
-  result.add ("subset", base, VibWriteOptions(channels: {vcReference, vcMassB},
-    groundForce: {}))
-  result.add ("converter", base, VibWriteOptions(externalConverter: true, scale: made,
-    converterCut: 7))
+  result.add (
+    "subset", base, VibWriteOptions(channels: {vcReference, vcMassB}, groundForce: {})
+  )
+  result.add (
+    "converter",
+    base,
+    VibWriteOptions(externalConverter: true, scale: made, converterCut: 7),
+  )
 
 proc main*() =
   let dir = getTempDir() / ("ssvib-tvendor-" & $getCurrentProcessId())
   createDir(dir)
-  defer: removeDir(dir)
+  defer:
+    removeDir(dir)
   let reg = registry()
   let syn = SynthVib()
   var s = parseVib(synthVib(syn))
@@ -291,8 +364,10 @@ proc main*() =
       let text = readFile(MapDir / name)
       var inTarget = false
       for line in text.splitLines:
-        if line.strip.startsWith("(target"): inTarget = true
-        elif inTarget: lines[i].add line
+        if line.strip.startsWith("(target"):
+          inTarget = true
+        elif inTarget:
+          lines[i].add line
       let m = loadVendorMap(text, name)
       doAssert checkVendorMap(m).len == 0, $checkVendorMap(m)
       doAssert m.name == name.changeFileExt("")
@@ -303,29 +378,45 @@ proc main*() =
           let start = parseInt(line[at + 4 ..< line.find(')', at)])
           var width = 0
           var multi = false
-          for (enc, w) in [("u8", 1), ("i8", 1), ("u16", 2), ("i16", 2), ("u32", 4),
-              ("i64", 8), ("f32", 4), ("f64", 8)]:
+          for (enc, w) in [
+            ("u8", 1),
+            ("i8", 1),
+            ("u16", 2),
+            ("i16", 2),
+            ("u32", 4),
+            ("i64", 8),
+            ("f32", 4),
+            ("f64", 8),
+          ]:
             if ("(enc " & enc & ")") in line:
               width = w
               multi = w > 1
           let lenAt = line.find("(len ")
-          if lenAt >= 0: width = parseInt(line[lenAt + 5 ..< line.find(')', lenAt)])
+          if lenAt >= 0:
+            width = parseInt(line[lenAt + 5 ..< line.find(')', lenAt)])
           var inTable = false
-          for n in ["traceChannel", "traceSource", "traceCode", "traceSegdType", "traceUnit",
-              "traceFactor", "traceMean"]:
-            if ("(field " & n & " ") in line: inTable = true
+          for n in [
+            "traceChannel", "traceSource", "traceCode", "traceSegdType", "traceUnit",
+            "traceFactor", "traceMean",
+          ]:
+            if ("(field " & n & " ") in line:
+              inTable = true
           if inTable:
             # an entry of the table: at most 48 bytes from its own start
             doAssert start - 1 + width <= 48, line
-            if multi: doAssert "(byteOrder big)" in line, line
+            if multi:
+              doAssert "(byteOrder big)" in line, line
           else:
             widest = max(widest, start - 1 + width)
             if multi:
               # the file's 47 header bytes (257-303) are little-endian, the rest big
-              if start in 257 .. 303: doAssert "(byteOrder little)" in line, line
-              else: doAssert "(byteOrder big)" in line, line
+              if start in 257 .. 303:
+                doAssert "(byteOrder little)" in line, line
+              else:
+                doAssert "(byteOrder big)" in line, line
       doAssert widest <= 1280 and widest > 1100, $widest
-      doAssert "(stride 48)" in text and "(at 321)" in text and "(count (ref traces))" in text
+      doAssert "(stride 48)" in text and "(at 321)" in text and
+        "(count (ref traces))" in text
       doAssert 320 + 16 * 48 <= 1280
     doAssert lines[0] == lines[1] and lines[0].len > 80
     doAssert "(kind stanza)" in readFile(MapDir / "parseSSVIB-segy-1.nif")
@@ -333,16 +424,27 @@ proc main*() =
 
   block blockGolden:
     ## The block built here from the map's offsets, byte for byte.
-    let o = VibWriteOptions(units: vuPhysical, scale: made, removeMean: true,
-      cycleValues: true, groundForce: {vsA, vsB}, record: 9, controllerSerial: 42,
-      datFileNumber: 7)
+    let o = VibWriteOptions(
+      units: vuPhysical,
+      scale: made,
+      removeMean: true,
+      cycleValues: true,
+      groundForce: {vsA, vsB},
+      record: 9,
+      controllerSerial: 42,
+      datFileNumber: 7,
+    )
     var e = newSeq[byte](1280)
-    proc be(at, width: int; v: uint64) =
+    proc be(at, width: int, v: uint64) =
       ## `at` is the map's 1-based offset.
       for i in 0 ..< width:
         e[at - 1 + i] = byte((v shr (8 * (width - 1 - i))) and 0xFF)
-    proc fl(at: int; v: float64) = be(at, 8, cast[uint64](v))
-    for i, c in "SSVIBSHT": e[i] = byte(c)
+
+    proc fl(at: int, v: float64) =
+      be(at, 8, cast[uint64](v))
+
+    for i, c in "SSVIBSHT":
+      e[i] = byte(c)
     be 9, 2, 1
     be 11, 2, 1280
     be 13, 4, 9
@@ -397,21 +499,24 @@ proc main*() =
     fl 197, 8000.0
     fl 205, 0.0625
     let file = synthVib(syn)
-    for i in 0 ..< 47: e[256 + i] = file[i]
+    for i in 0 ..< 47:
+      e[256 + i] = file[i]
     # the table: source column, code, SEG-D type, unit, factor and mean (formulas of
     # `units.nim` written out)
     func meanC(c: VibChannel): float64 =
       var sum = 0.0
-      for x in s.data[c]: sum += float64(x)
+      for x in s.data[c]:
+        sum += float64(x)
       sum / float64(s.len)
     func meanV(c: VibCycleValue): float64 =
       var sum = 0.0
-      for x in s.cycle[c]: sum += float64(x)
+      for x in s.cycle[c]:
+        sum += float64(x)
       sum / float64(s.len)
     let accPer = 0.5 / 20.0 # accelerometer constant over the sensitivity
     let wb = 6000.0 * accPer
     let wm = 4000.0 * accPer
-    var entries: seq[tuple[source, code, segd, unit: int; f, m, f2, m2: float64]] = @[]
+    var entries: seq[tuple[source, code, segd, unit: int, f, m, f2, m2: float64]] = @[]
     entries.add (0, 21, 150, 2, 40000.0 / 32767.0, meanC(vcReference), NaN, NaN)
     entries.add (1, 257, 151, 2, wb, meanC(vcBaseplateA), NaN, NaN)
     entries.add (2, 258, 151, 2, wm, meanC(vcMassA), NaN, NaN)
@@ -436,15 +541,22 @@ proc main*() =
       fl at + 16, t.m
       fl at + 24, t.f2
       fl at + 32, t.m2
-    for i in 0 ..< 76: e[1088 + i] = 0x20 # no words: blanks
-    doAssert e[0 ..< 12] == @[byte 0x53, 0x53, 0x56, 0x49, 0x42, 0x53, 0x48, 0x54, 0, 1, 5, 0]
+    for i in 0 ..< 76:
+      e[1088 + i] = 0x20 # no words: blanks
+    doAssert e[0 ..< 12] ==
+      @[byte 0x53, 0x53, 0x56, 0x49, 0x42, 0x53, 0x48, 0x54, 0, 1, 5, 0]
     let b = shotBlock(s, o)
     doAssert b.len == VibShotBlockBytes and VibShotBlockBytes == 1280
     doAssert VibShotMagic == "SSVIBSHT"
-    doAssert b == e, "first difference at byte " & $(block:
-      var d = 0
-      while d < 1280 and b[d] == e[d]: inc d
-      d + 1)
+    doAssert b == e,
+      "first difference at byte " &
+        $(
+          block:
+            var d = 0
+            while d < 1280 and b[d] == e[d]:
+              inc d
+            d + 1
+        )
     doAssert shotBlock(s, o) == b # deterministic
     var o2 = o
     o2.removeMean = false
@@ -453,13 +565,20 @@ proc main*() =
 
   block segy:
     ## Rev 2.1 big- and little-endian, Rev 2.0 and Rev 1.0, every option set.
-    for (major, minor, order) in [(2, 1, boBig), (2, 1, boLittle), (2, 0, boBig),
-        (1, 0, boBig)]:
+    for (major, minor, order) in [
+      (2, 1, boBig), (2, 1, boLittle), (2, 0, boBig), (1, 0, boBig)
+    ]:
       for (name, sh, o) in cases:
         if not (o.externalConverter and major != 1):
           let p = dir / "a.sgy"
-          sh.writeSegy(p, SegyOutputOptions(revision: SegyRevision(major: uint8(major),
-            minor: uint8(minor)), byteOrder: order), o)
+          sh.writeSegy(
+            p,
+            SegyOutputOptions(
+              revision: SegyRevision(major: uint8(major), minor: uint8(minor)),
+              byteOrder: order,
+            ),
+            o,
+          )
           var f = openSeismic(p, keys = true)
           doAssert not f.log.isFatal, $f.log
           let ctx = name & " Rev " & $major & "." & $minor & " " & $order
@@ -473,8 +592,10 @@ proc main*() =
           let raw = f.rawBlocks
           doAssert raw.len == 1 and raw[0] == shotBlock(sh, o), ctx
           doAssert raw[0][256 ..< 303] == @(sh.header.raw), ctx
-          doAssert f.len == traces and f.traceKeys(0).record == float64(recordOf(sh, o)), ctx
-          doAssert VibShotCardText in f.textHeader.replace("C37 ", "").replace("C 37 ", ""),
+          doAssert f.len == traces and f.traceKeys(0).record == float64(recordOf(sh, o)),
+            ctx
+          doAssert VibShotCardText in
+            f.textHeader.replace("C37 ", "").replace("C 37 ", ""),
             ctx & " " & f.textHeader
           f.close()
 
@@ -512,7 +633,10 @@ proc main*() =
     for (sh, why) in [(part, ""), (stopped, "")]:
       for segd in [false, true]:
         let p = dir / (if segd: "i.sgd" else: "i.sgy")
-        if segd: sh.writeSegd(p) else: sh.writeSegy(p)
+        if segd:
+          sh.writeSegd(p)
+        else:
+          sh.writeSegy(p)
         var f = openSeismic(p, keys = true)
         let bl = f.blocksOf(reg)
         doAssert bl.len == 1
@@ -527,17 +651,19 @@ proc main*() =
             v["endsInSweep"].label == "yes: a stopped recording"
         f.close()
     var long = part
-    long.incompleteWhy = "the file holds 50 of the 226 blocks its header announces: the " &
+    long.incompleteWhy =
+      "the file holds 50 of the 226 blocks its header announces: the " &
       "recording stopped or the copy was cut short"
     let b = shotBlock(long, VibWriteOptions())
     let text = cast[string](b[1088 ..< 1164]).strip(leading = false)
-    doAssert text == "the file holds 50 of the 226 blocks its header announces: the recording",
-      text
+    doAssert text ==
+      "the file holds 50 of the 226 blocks its header announces: the recording", text
     long.incompleteWhy = "x".repeat(200) # no space: cut at 76
-    doAssert cast[string](shotBlock(long, VibWriteOptions())[1088 ..< 1164]) == "x".repeat(76)
+    doAssert cast[string](shotBlock(long, VibWriteOptions())[1088 ..< 1164]) ==
+      "x".repeat(76)
     long.incompleteWhy = ""
-    doAssert shotBlock(long, VibWriteOptions())[1088 ..< 1164] == newSeq[byte](76).mapIt(
-      byte(0x20))
+    doAssert shotBlock(long, VibWriteOptions())[1088 ..< 1164] ==
+      newSeq[byte](76).mapIt(byte(0x20))
 
   block manyShots:
     ## One block per shot, in order, each with the record of its traces.
@@ -547,10 +673,16 @@ proc main*() =
       var sh = s
       sh.nameNumber = int64(100 + i)
       shots.add sh
-      optsOf.add VibWriteOptions(record: int64(i + 1), controllerSerial: int64(10 + i),
-        channels: {vcReference, vcMassB}, groundForce: {})
-    var w = openSeismicWriter(dir / "m.sgy", SegyOutputOptions(
-      text: withVibShotCard(textCards(shots[0], optsOf[0]))))
+      optsOf.add VibWriteOptions(
+        record: int64(i + 1),
+        controllerSerial: int64(10 + i),
+        channels: {vcReference, vcMassB},
+        groundForce: {},
+      )
+    var w = openSeismicWriter(
+      dir / "m.sgy",
+      SegyOutputOptions(text: withVibShotCard(textCards(shots[0], optsOf[0]))),
+    )
     for i in 0 ..< 3:
       w.addShotBlock(shots[i], optsOf[i])
     for i in 0 ..< 3:
@@ -568,8 +700,9 @@ proc main*() =
         doAssert f.traceKeys(2 * i + c).record == float64(i + 1)
       doAssert f.rawBlocks[i] == shotBlock(shots[i], optsOf[i])
     f.close()
-    var d = openSeismicWriter(dir / "m.sgd", SegdOutputOptions(sampleIntervalUs: 500,
-      numSamples: s.len))
+    var d = openSeismicWriter(
+      dir / "m.sgd", SegdOutputOptions(sampleIntervalUs: 500, numSamples: s.len)
+    )
     for i in 0 ..< 3:
       d.writeSegdTraces(shots[i], optsOf[i])
     doAssert d.close().len == 0
@@ -612,7 +745,8 @@ proc main*() =
         sh.writeSegd(dir / "v.sgd", o)
         p = openSeismic(dir / "p.sgd", keys = true)
         v = openSeismic(dir / "v.sgd", keys = true)
-        doAssert p.blocksOf(reg).len == 0 and p.index.segdRecords[0].externalHeaderBlocks == 0
+        doAssert p.blocksOf(reg).len == 0 and
+          p.index.segdRecords[0].externalHeaderBlocks == 0
         doAssert p.readBack(p.len) == v.readBack(v.len), name
         for i in 0 ..< p.len:
           doAssert $p.traceKeys(i) == $v.traceKeys(i), name
@@ -621,23 +755,33 @@ proc main*() =
 
   block refusals:
     ## Each refusal in words; the same shot is then written without the layout.
-    proc refused(sh: VibShot; o: VibWriteOptions; words: openArray[string];
-        segd = true; segy = true) =
+    proc refused(
+        sh: VibShot,
+        o: VibWriteOptions,
+        words: openArray[string],
+        segd = true,
+        segy = true,
+    ) =
       for isSegd in [false, true]:
         if (isSegd and segd) or (not isSegd and segy):
           let p = dir / "limit.out"
           try:
-            if isSegd: sh.writeSegd(p, o) else: sh.writeSegy(p, vib = o)
+            if isSegd:
+              sh.writeSegd(p, o)
+            else:
+              sh.writeSegy(p, vib = o)
             doAssert false, "was written: " & $words
           except VibWriteError as e:
             for w in words:
               doAssert w in e.msg, w & " not in " & e.msg
           doAssert not fileExists(p)
-    proc plainOk(sh: VibShot; o: VibWriteOptions) =
+
+    proc plainOk(sh: VibShot, o: VibWriteOptions) =
       var q = o
       q.vendorLayout = false
       sh.writeSegy(dir / "ok.sgy", vib = q)
       sh.writeSegd(dir / "ok.sgd", q)
+
     # a negative .dat number is refused with or without the layout
     refused(s, VibWriteOptions(datFileNumber: -2), ["-2", "negative"])
     refused(s, VibWriteOptions(datFileNumber: -2, vendorLayout: false), ["-2"])
@@ -653,8 +797,10 @@ proc main*() =
     doAssert not fileExists(dir / "r0.sgy")
     s.writeSegy(dir / "r0.sgy", rev0, VibWriteOptions(vendorLayout: false))
     # the block's "none" cannot be given as a number
-    for (what, o) in [("controller serial", VibWriteOptions(controllerSerial: 0xFFFFFFFF'i64)),
-        ("paired .dat file number", VibWriteOptions(datFileNumber: 0xFFFFFFFF'i64))]:
+    for (what, o) in [
+      ("controller serial", VibWriteOptions(controllerSerial: 0xFFFFFFFF'i64)),
+      ("paired .dat file number", VibWriteOptions(datFileNumber: 0xFFFFFFFF'i64)),
+    ]:
       refused(s, o, [what, "vendorLayout"])
       plainOk(s, o)
       doAssertRaises(VibWriteError):
@@ -676,11 +822,14 @@ proc main*() =
     doAssertRaises(VibWriteError):
       w.addShotBlock(s)
     discard w.close()
-    var d = openSeismicWriter(dir / "d.sgd", SegdOutputOptions(sampleIntervalUs: 500,
-      numSamples: s.len))
+    var d = openSeismicWriter(
+      dir / "d.sgd", SegdOutputOptions(sampleIntervalUs: 500, numSamples: s.len)
+    )
     doAssertRaises(VibWriteError):
       d.addShotBlock(s)
-    doAssertRaises(ValueError): # nothing was written
+    doAssertRaises( # nothing was written
+      ValueError
+    ):
       discard d.close()
 
   block serials:

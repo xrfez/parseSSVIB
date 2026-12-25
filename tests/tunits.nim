@@ -11,8 +11,12 @@ import std/[math, strutils]
 import parseSSVIB/[decode, types, units]
 import vibsynth
 
-const k = VibScale(accMvPerCount: 0.5, torquePctPerCount: 0.125, lvdtFactor: 8000.0,
-  drivePerCount: 0.0625) ## made-up constants (exact in binary)
+const k = VibScale(
+  accMvPerCount: 0.5,
+  torquePctPerCount: 0.125,
+  lvdtFactor: 8000.0,
+  drivePerCount: 0.0625,
+) ## made-up constants (exact in binary)
 
 proc shot(h = MadeUpHeader): VibShot =
   var syn = SynthVib(header: h, afterTrigger: 30, preTrigger: 10.5)
@@ -34,7 +38,8 @@ proc main*() =
 
   block factors:
     doAssert scaleOf(s, vcReference, k) == 40000.0 / 32767.0
-    doAssert scaleOf(s, vcReference, VibScale()) == 40000.0 / 32767.0 # no constant needed
+    doAssert scaleOf(s, vcReference, VibScale()) == 40000.0 / 32767.0
+      # no constant needed
     doAssert scaleOf(s, vcBaseplateA, k) == 6000.0 * (0.5 / 20.0)
     doAssert scaleOf(s, vcMassA, k) == 4000.0 * (0.5 / 20.0)
     doAssert scaleOf(s, vcBaseplateB, k) == 6000.0 * (0.5 / 31.5)
@@ -46,8 +51,9 @@ proc main*() =
     doAssert scaleOf(s, vcMassStroke, k) == 8000.0 / 2560.0
     doAssert scaleOf(s, vcDrive, k) == 0.0625
     # the info alone is enough
-    doAssert scaleOf(parseVibInfo(synthVib(SynthVib(header: h, afterTrigger: 3))),
-      vcValve, k) == 2.5
+    doAssert scaleOf(
+      parseVibInfo(synthVib(SynthVib(header: h, afterTrigger: 3))), vcValve, k
+    ) == 2.5
 
   block sensitivities:
     ## Set A reads the header's first sensitivity, set B the second.
@@ -116,8 +122,9 @@ proc main*() =
       let g = groundForce(s, which)
       doAssert g.len == s.len
       for i in 0 ..< s.len:
-        doAssert g[i] == float32(6000.0 * float64(s.data[bp][i]) +
-          4000.0 * float64(s.data[rm][i])), $(which, i)
+        doAssert g[i] ==
+          float32(6000.0 * float64(s.data[bp][i]) + 4000.0 * float64(s.data[rm][i])),
+          $(which, i)
     doAssert groundForce(s) == groundForce(s, vsB) # B is the default
     doAssert groundForce(s, vsA) != groundForce(s, vsB)
     # with the constant: pounds-force
@@ -125,8 +132,10 @@ proc main*() =
     for i in 0 ..< s.len:
       let fb = scaleOf(s, vcBaseplateA, k)
       let fm = scaleOf(s, vcMassA, k)
-      doAssert lbf[i] == float32(fb * float64(s.data[vcBaseplateA][i]) +
-        fm * float64(s.data[vcMassA][i]))
+      doAssert lbf[i] ==
+        float32(
+          fb * float64(s.data[vcBaseplateA][i]) + fm * float64(s.data[vcMassA][i])
+        )
     doAssert lbf[3] != groundForce(s, vsA)[3]
     # a constant that is not finite: refused, not NaN output
     doAssertRaises(ValueError):
