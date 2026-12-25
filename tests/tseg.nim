@@ -15,7 +15,8 @@
 ## Also seen to fail: with the card writer's `at <= 2` back at `at <= 0`, `cardLoop` never
 ## returns; with Rev 0 given the Rev 1 status, `revisionZero` fails; with the clock's
 ## `round` taken out, `roundedClock` fails; with the interval, record or trigger bounds
-## taken out, `intervalBound`, `recordBound` and `cardLoop` fail.
+## taken out, `intervalBound`, `recordBound` and `cardLoop` fail; with `headerClock`
+## taking the trigger time for a shot without a trigger frame, `timeAxis` fails.
 
 import std/[atomics, math, options, os, sequtils, strutils]
 import parseSEG
@@ -275,7 +276,8 @@ proc main*() =
 
   block timeAxis:
     ## The default: t = 0 at the trigger frame; `vaRecord`: at the first frame. The `time`
-    ## key is the trigger's when the caller gave it, else the second the recording began.
+    ## key is the time of t = 0 when the caller gave the trigger time and the shot has a
+    ## trigger frame, else the second the recording began.
     var f: SeismicFile
     s.writeSegy(
       dir / "t1.sgy",
@@ -320,6 +322,26 @@ proc main*() =
     doAssert f.traceKeys(0).t0Ms == 0 and f.traceKeys(0).time == start
     doAssert "no trigger frame: t = 0 is the first frame" in f.textHeader
     f.close()
+    # a trigger time without a frame: the headers keep the start second, on either axis,
+    # and the file's name has the trigger time
+    none.setTrigger(trig)
+    for axis in VibTimeAxis:
+      let
+        vib = VibWriteOptions(timeAxis: axis, groundForce: {}, channels: {vcReference})
+        written = [
+          none.writeSegyTo(dir / "frameless", 42, vib = vib, overwrite = true),
+          none.writeSegdTo(dir / "frameless", 42, vib = vib, overwrite = true),
+        ]
+      for p in written:
+        doAssert p.splitFile.name == "0042_20010203T040507.789000000Z_vib", p
+        f = openSeismic(p, keys = true)
+        doAssert f.traceKeys(0).t0Ms == 0 and f.traceKeys(0).time == start,
+          $axis & " " & p & ": " & $(f.traceKeys(0).time - start) & " s after the start"
+        if f.kind == skSegy:
+          doAssert f.headerValue(0, "ext1", "nanoseconds") == "0"
+          doAssert "date/time is the second the recording began, not the trigger" in
+            flat(f.textHeader)
+        f.close()
     # a negative start survives SEG-D too
     s.writeSegd(
       dir / "t5.sgd", VibWriteOptions(groundForce: {}, channels: {vcReference})
