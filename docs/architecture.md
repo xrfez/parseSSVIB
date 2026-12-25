@@ -18,7 +18,8 @@ How the code is laid out and why. Keep it true: change it in the same commit as 
 `traceplan` and `shotblock` are not for callers. `toseg` exports their public names one by one.
 
 Beside `src/`: `vendormaps/` describes the shot block to parseSEG, `bench/` measures the decoder,
-`tools/deps.nim` keeps the dependencies.
+`tools/deps.nim` keeps the dependencies, and `tools/apidoc.nim` writes `docs/api.md` from the doc
+comments (`nim apidoc`).
 
 ## Layers and import rules
 
