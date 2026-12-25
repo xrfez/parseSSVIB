@@ -553,6 +553,21 @@ proc main*() =
     doAssert t2 == @[0x98, 0x97, 0x95, 0x99, 0x9B, 0x9A, 0x93], $t2
     doAssert f.len == 13 and f.traceKeys(0).record == 99
     f.close()
+    # a trigger time with a fraction: the default time axis starts at the trigger (789 ms
+    # past the second), and the first sample is 40.25 frames (20.125 ms) before it
+    var frac = s
+    frac.setTrigger(trig)
+    frac.writeSegd(dir / "frac.sgd")
+    f = openSeismic(dir / "frac.sgd", keys = true)
+    let zeroUs = int64(posixSeconds(trig)) * 1_000_000 + 789_000
+    for i in 0 ..< 10:
+      let k = f.traceKeys(i)
+      doAssert abs(k.time - float64(zeroUs) / 1e6) < 1e-6, $(k.time, zeroUs)
+      doAssert k.t0Ms == -20.125, $k.t0Ms
+      doAssert k.firstSampleUs == some(zeroUs - 20_125), $k.firstSampleUs
+      let tz = f.recordTimeZeroUs(i)
+      doAssert tz.isSome and tz.get == zeroUs, $(tz, zeroUs)
+    f.close()
     refusal(s, ["SEG-D reference channel type is 0x70", "not 0x96 or 0x98"], true,
       VibWriteOptions(segdReference: sctOther))
 
