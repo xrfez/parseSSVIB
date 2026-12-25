@@ -159,7 +159,8 @@ proc checkFields(
   floatF "t0Ms",
     (float64(first) - (if atTrigger: s.triggerFrame else: 0.0)) * s.sampleIntervalUs /
       1000
-  # the clock of t = 0, from the standard library's calendar
+  # the headers' clock (the time of t = 0 with a trigger time and a trigger frame, else
+  # the second the recording began), from the standard library's calendar
   let startUnix = unixOf(
     s.start.year,
     Month(s.start.month),

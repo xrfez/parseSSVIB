@@ -27,15 +27,17 @@
 ## frame times the interval (negative: the pre-trigger), so t = 0 is the trigger, when
 ## the shot has a trigger frame (the estimate of the sweep fit, or the caller's);
 ## otherwise, and with `vaRecord`, t = 0 is the first frame. SEG-Y keeps the fraction
-## of a millisecond. The `time` key is the time of t = 0: the trigger time when the
-## caller gave it (`setTrigger`), else the second the recording began, which the
-## text header says. The `.vib` has no position, line or station: none is written.
+## of a millisecond. The `time` key is the time of t = 0 only when the caller gave the trigger time
+## (`setTrigger`) and the shot has a trigger frame: the trigger time, or with `vaRecord` the trigger
+## time minus the trigger frame times the interval. In every other case, a trigger time without a
+## frame among them, it is the second the recording began, the time of no sample; the text header
+## says which. The `.vib` has no position, line or station: none is written.
 ##
 ## **The shot block.** With `vendorLayout` (the default) every value of the record that
 ## is not a sample goes into the file too, as a 1280-byte block (`shotBlock`): in SEG-Y
 ## the binary stanza `parseSSVIB:Shot v1` of the extended textual header (card 37
 ## says so: `VibShotCardText`), in SEG-D the record's external header. It holds the
-## decoded values (frame count, trigger and sweep fit, the time of t = 0), what the
+## decoded values (frame count, trigger and sweep fit, the headers' date and time), what the
 ## caller supplied (record, controller serial, paired `.dat` file number, trigger
 ## time), the options, a table of the traces written with the factor and mean that
 ## turn the counts into the samples, and the file's 47 header bytes verbatim. The vendor
@@ -268,7 +270,7 @@ proc writeSegyTraces*(
   checkOptions(s, opts, false, rev)
   var overrides: seq[HeaderOverride] = @[]
   if extHeader:
-    overrides.add headerOverride("ext1.nanoseconds", clockOfZero(s, opts).nanosecond)
+    overrides.add headerOverride("ext1.nanoseconds", headerClock(s, opts).nanosecond)
   for t in outTraces(s, opts, false, extHeader, rev):
     translating(s, "SEG-Y"):
       w.writeTrace(t.keys, t.samples, overrides, t.channelType)
@@ -447,14 +449,15 @@ proc writeSegy*(
 
 proc writeSegd*(s: VibShot, path: string, vib = VibWriteOptions()) =
   ## Writes `s` as a SEG-D Rev 3 file at `path`, replacing a file there: one record,
-  ## a channel set per channel type, 32-bit float samples, the clock time of t = 0 as
-  ## the recording time. No free text: an incomplete recording is not flagged in the
+  ## a channel set per channel type, 32-bit float samples. The recording time is the time
+  ## of t = 0 when the trigger time is known and the shot has a trigger frame, else the
+  ## second the recording began. No free text: an incomplete recording is not flagged in the
   ## file. Raises `VibWriteError`, and `IOError` with the writer's diagnostics when it
   ## reports any.
   checkOptions(s, vib, true)
   var w: SeismicWriter
   translating(s, "SEG-D"):
-    let clock = clockOfZero(s, vib)
+    let clock = headerClock(s, vib)
     w = openSeismicWriter(
       path,
       SegdOutputOptions(

@@ -1,0 +1,82 @@
+# parseSSVIB: architecture
+
+How the code is laid out and why. Keep it true: change it in the same commit as the code.
+
+## Modules
+
+| Module | What it does |
+|---|---|
+| `src/parseSSVIB.nim` | the entry module: exports the five below it, and nothing of its own |
+| `src/parseSSVIB/types.nim` | channels, header, shot, errors |
+| `src/parseSSVIB/sweep.nim` | the sweep fit that estimates the trigger; the test for a stopped recording |
+| `src/parseSSVIB/decode.nim` | bytes to a shot; the file readers; times and file names |
+| `src/parseSSVIB/units.nim` | counts to physical values; the computed ground force |
+| `src/parseSSVIB/toseg.nim` | the SEG-Y and SEG-D writers |
+| `src/parseSSVIB/traceplan.nim` | a part of `toseg`: the options, and the choice, codes and scaling of the traces |
+| `src/parseSSVIB/shotblock.nim` | a part of `toseg`: the bytes of the shot block |
+
+`traceplan` and `shotblock` are not for callers. `toseg` exports their public names one by one.
+
+Beside `src/`: `vendormaps/` describes the shot block to parseSEG, `bench/` measures the decoder,
+`tools/deps.nim` keeps the dependencies.
+
+## Layers and import rules
+
+- `types`, `sweep`, `decode` and `units` need the standard library only. A program that only
+  decodes can import them (`import parseSSVIB/[decode, types]`) and builds without parseSEG.
+- parseSEG is imported by the SEG side only: `toseg` and `traceplan`. `shotblock` may, and does
+  not need to.
+- `traceplan` and `shotblock` are imported by the SEG side only; `toseg` by the entry module only;
+  the entry module by nobody in the package.
+
+`tests/timports.nim` enforces all of it, and compiles the four decoder modules with nothing but
+`src/` on the path.
+
+## How a file is decoded
+
+`readVib` and `readVibInto` read the file into a buffer and call `decodeInto`. That checks in this
+order: the interval, the size, `VIB` and the kind, the header's length, the date, and that there
+is a frame. Only then does it size the channels, from the number of bytes and never from a number
+in the file. It copies the columns, tests whether the record ends inside the sweep, and fits the
+sweep. `readVibInfo` makes the same checks on 47 bytes and the file's size.
+
+## How a file is written
+
+`writeSegy` and `writeSegd` check the shot and the options first (`checkOptions`), so that
+their own refusals come before a file is opened. `plan` lists the traces in order with their codes.
+`factorsOf` says how the counts of each become samples, and `outTraces` makes them. The shot block
+is built from the same plan and the same factors, so its table cannot disagree with the traces.
+parseSEG's writer does the rest. What it refuses comes back as a `VibWriteError`.
+
+## Threads and data ownership
+
+There is no global state. A shot and a buffer belong to the caller, and every proc may run in
+several threads on different objects. `writeSegyTo` and `writeSegdTo` create the file in one step
+of the file system that fails when the name exists, so writers in other threads or processes
+cannot take the same name.
+
+## Tests
+
+The tests write their `.vib` files themselves, with `tests/vibsynth.nim` and made-up numbers: the
+library reads this format and does not write it. Each `tests/t*.nim` is a program of its own, and
+its header says what was broken to see it fail. The guards:
+
+| Test | What it holds |
+|---|---|
+| `timports.nim` | the import rules above |
+| `tsurface.nim` | the public names of the writers' side, and that its helpers stay hidden |
+| `tgolden.nim` | the default output of the writers, byte for byte |
+| `tvendor.nim` | the shot block's layout against the two maps in `vendormaps/` |
+| `tfuzz.nim` | hostile input raises nothing but `VibFormatError` |
+| `tformat.nim` | every Nim file is formatted as `nim fmt` leaves it |
+| `tdeps.nim` | `tools/deps.nim` finds a lock that does not match the requirements |
+| `tcontainer.nim` | `contrib/devcontainer` keeps up with CI, and the README links to it |
+
+`tests/fuzz/fuzzparse.nim` is a libFuzzer target for `parseVib`; its header says how to build it.
+
+## Dependencies
+
+`atlas.lock` pins them. `nim depsStatus` and `nim depsCheck` compare `deps/`, `nim.cfg` and the
+lock. `nim depsCheck` also wants every `requires`, the locked packages' own included, in the lock,
+and every lock entry required. The header of `tools/deps.nim` says how to leave out what is never
+built.

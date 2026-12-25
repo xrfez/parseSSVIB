@@ -186,8 +186,10 @@ func originFrame*(s: VibShot, opts: VibWriteOptions): float64 =
 type ClockTime* = tuple[seconds: int64, nanosecond: int]
   ## A clock time: the seconds of `posixSeconds` and the nanoseconds after them.
 
-func clockOfZero*(s: VibShot, opts: VibWriteOptions): ClockTime =
-  ## The clock time of t = 0 in seconds and nanoseconds, without a float in between.
+func headerClock*(s: VibShot, opts: VibWriteOptions): ClockTime =
+  ## The date and time of the headers, in seconds and nanoseconds without a float in
+  ## between: the time of t = 0 when the trigger time is known and the shot has a trigger
+  ## frame, else the second the recording began.
   let atTrigger = opts.timeAxis == vaTrigger and s.hasTrigger
   if s.triggerKnown and (atTrigger or s.hasTrigger):
     result = (posixSeconds(s.trigger), s.trigger.nanosecond)
@@ -229,8 +231,9 @@ func toTraceKeys*(
   ## number, the trace `code`, its status for SEG-Y revision `segyMajor` (see
   ## `statusOf`: auxiliary for codes 18 to 22, unknown for the codes above 22, and in
   ## Rev 0 for every code but 1), the interval as `s` says, the time of sample
-  ## `firstFrame` as `t0Ms` (see `parseSSVIB/toseg` on the time axis) and the clock time
-  ## of t = 0 as `time`. No position, line or station.
+  ## `firstFrame` as `t0Ms` (see `parseSSVIB/toseg` on the time axis) and as `time` the
+  ## time of t = 0 when the trigger time is known and the shot has a trigger frame, else
+  ## the second the recording began. No position, line or station.
   result = initTraceKeys()
   result.record = float64(recordOf(s, opts))
   result.channel = float64(channel)
@@ -238,7 +241,7 @@ func toTraceKeys*(
   result.status = statusOf(code, segyMajor)
   result.intervalUs = s.sampleIntervalUs
   result.t0Ms = (float64(firstFrame) - originFrame(s, opts)) * s.sampleIntervalUs / 1000
-  let clock = clockOfZero(s, opts)
+  let clock = headerClock(s, opts)
   result.time = float64(clock.seconds) + float64(clock.nanosecond) / 1e9
 
 func meanOf[T](v: openArray[T], first: int): float64 =
@@ -428,7 +431,7 @@ proc outTraces*(
   result = @[]
   let first = if opts.externalConverter: opts.converterCut else: 0
   let n = s.len - first
-  let clock = clockOfZero(s, opts)
+  let clock = headerClock(s, opts)
   var number = 0
   for p in plan(s, opts, segd):
     inc number

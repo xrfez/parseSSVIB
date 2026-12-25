@@ -1,0 +1,121 @@
+# Limits, errors and common mistakes
+
+## What the file does not say
+
+Nothing here is guessed in silence: each is a default you can change.
+
+| Choice | Default | Where to change it |
+|---|---|---|
+| Sample interval | 500 us, that of every file seen | `sampleIntervalUs` of the readers |
+| Trigger | [estimated from the reference](guide/read-a-file.md#the-trigger) | `findTrigger = false`, `setTrigger(shot, time, frame)` |
+| Time axis | [t = 0 at the trigger](guide/write-segy-segd.md#the-time-axis) | `VibWriteOptions.timeAxis = vaRecord` |
+| Date and time in the headers | the second the recording began: not the time of t = 0, which is the trigger by default | `setTrigger` with the exact trigger time, on a shot that has a [trigger frame](guide/write-segy-segd.md#the-time-axis): then they are the time of t = 0 |
+| Controller serial | none | `serial` of `writeSegyTo` and `writeSegdTo`; `VibWriteOptions.controllerSerial` for the path forms |
+| File name | [serial, start second, `_vib`](guide/write-segy-segd.md#into-a-folder-under-a-name-made-for-you) | `writeSegy` and `writeSegd` take any path |
+| Record number | the number of a `NNNN.VIB` file name, else 1 | `VibWriteOptions.record` |
+| Units | [raw counts](guide/read-a-file.md#units) | `VibWriteOptions.units = vuPhysical` with `scale` |
+| Which set gets the standard codes | set B | `VibWriteOptions.primary` |
+| Paired `.dat` file number | none | `VibWriteOptions.datFileNumber` |
+| Shot block in the file | [written](guide/write-segy-segd.md#the-shot-block) | `VibWriteOptions.vendorLayout` |
+| External converter's 13 traces | [off](guide/write-segy-segd.md#the-external-converters-traces) | `VibWriteOptions.externalConverter` |
+
+## What it does not do
+
+- It does not write `.vib` files.
+- It does not read `.dat` files: you take the trigger time and the file number from there.
+- It does not decode the other kind of `.vib` file, with 6 values per record.
+- It does not tell a copy cut at a frame's end from a stopped recording: the file states no
+  length. `endsInSweep` is true for both.
+- It writes no position, line or station: the file has none.
+
+## What an error means
+
+The decoder refuses any bytes that are not a signature record. It never raises a `Defect`, never
+reads outside its input, and sizes its memory from the input's length.
+
+| Error | The message says | What happened | What to do |
+|---|---|---|---|
+| `VibFormatError` | the file is empty; it must start with VIB | not a `.vib` file | leave it out |
+| `VibFormatError` | another kind; a kind not known | a `.vib` file, but not a signature record | leave it out |
+| `VibFormatError` | the start time is not a valid date | the header is damaged | copy the file again |
+| `VibFormatError` | larger than any .vib file | above 64 MiB (`MaxVibBytes`) | it is something else |
+| `VibIncompleteError` | the header is cut short; the file holds no samples | the copy stopped early | copy the file again |
+| `VibIncompleteError` | the file ends N bytes into a frame | the copy stopped early | copy it again, or read the whole frames with `allowIncomplete = true` |
+| `IOError` | cannot read ...; cannot create ... | the file system refused | check the path, the rights and the space |
+| `ValueError` | the sample interval ... | not positive and finite | give a real interval |
+| `ValueError` | the trigger time ...; the trigger frame ... | not a date, or a frame outside the shot | check what you gave `setTrigger` |
+| `ValueError` | the ... constant is nan | `physical` or `scaleOf` needs a constant you did not give | give it in `VibScale` |
+| `ValueError` | the header's ... is ... | a weight or calibration in the header is not above 0 | that physical value cannot be computed |
+| `VibWriteError` | in plain words | a shot or an option the writer cannot take | see below |
+
+`VibIncompleteError` is a `VibFormatError`: catch it first when you treat it differently. `offset`
+holds the byte where the problem is, or -1.
+
+`VibWriteError` begins with the number of the file. The ones you may meet:
+
+| The message says | What to do |
+|---|---|
+| the output file ... exists and is not overwritten | pass `overwrite = true`, or keep the file |
+| the vendor layout needs SEG-Y Rev 1 or later | `vendorLayout = false` for Rev 0 |
+| the ... constant is nan ... (needed for physical units) | give the constant, or leave that channel out of `channels` |
+| the header's weights are ... | `groundForce = {}` writes the file without the ground force |
+| the sample interval ... is not a whole number of microseconds | write SEG-Y Rev 2 instead of SEG-D |
+| the record number ... is above ... | SEG-D holds up to 16777215, SEG-Y up to 2147483647: give `record` |
+| is not -1 or between 0 and 4294967294, which the shot block holds | a number in that range, or `vendorLayout = false` |
+| the trigger time ... does not fit the shot block | check `shot.trigger`, or `vendorLayout = false` |
+| cannot be written as SEG-Y (or SEG-D): ... | parseSEG refused it; the rest is its reason |
+
+## Common mistakes
+
+**Taking the start time for the trigger.** `start` is the second the recording began.
+
+```nim fragment
+let t0 = posixTime(shot.start)       # wrong: 0.30 to 1.41 s early in the files seen
+shot.setTrigger(timeFromTheDatFile)  # right: then shot.trigger is the trigger
+```
+
+**Giving a trigger time to a shot without a trigger frame.** A pulse, a sweep that is not linear
+and `findTrigger = false` leave no frame. t = 0 stays the first frame, and the date and time in the
+headers the second the recording began; the file name and the shot block carry your time. Give a
+frame only when you know it from elsewhere.
+
+```nim fragment
+shot.setTrigger(t)        # wrong without a frame: the headers still say shot.start
+shot.setTrigger(t, frame) # right when you know the frame from elsewhere: the headers say t
+```
+
+**Using the trigger without asking whether there is one.** Without an estimate `triggerFrame` is
+NaN, and every comparison with NaN is false.
+
+```nim fragment
+let first = int(shot.triggerFrame)   # wrong for a pulse
+if shot.triggerSource != tsNone:     # right
+  let first = int(shot.triggerFrame)
+```
+
+**Taking pound-counts for pounds-force.**
+
+```nim fragment
+let f = groundForce(shot)            # pound-counts: only the shape means something
+let f = groundForce(shot, vsB, scale) # pounds-force, with your accMvPerCount in scale
+```
+
+**Taking `complete` for a whole recording.** It only says that the last frame is whole. Look at
+`endsInSweep` too.
+
+```nim fragment
+if shot.complete: keep(shot)                           # wrong: a stopped sweep passes
+if shot.complete and not shot.endsInSweep: keep(shot)  # right
+```
+
+**Pairing a `.dat` file by its time without the window.** `setTrigger` takes any valid date.
+
+```nim fragment
+shot.setTrigger(t)                                     # wrong when t is another sweep's
+let w = shot.triggerWindow
+if posixTime(t) >= w.lo and posixTime(t) <= w.hi:      # right
+  shot.setTrigger(t)
+```
+
+**Writing over a file.** `writeSegy(path)` and `writeSegd(path)` replace it; `writeSegyTo` and
+`writeSegdTo` refuse.

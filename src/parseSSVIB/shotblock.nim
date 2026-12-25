@@ -123,7 +123,7 @@ proc buildBlock*(s: VibShot, opts: VibWriteOptions): seq[byte] =
   putFloat(
     result, 56, (float64(first) - originFrame(s, opts)) * s.sampleIntervalUs / 1000
   )
-  let clock = clockOfZero(s, opts)
+  let clock = headerClock(s, opts)
   putBe(result, 64, 8, cast[uint64](clock.seconds))
   putBe(result, 72, 4, uint64(clock.nanosecond))
   result[76] = byte(ord(opts.timeAxis))
