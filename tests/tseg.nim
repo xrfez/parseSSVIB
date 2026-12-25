@@ -555,6 +555,8 @@ proc main*() =
     f.close()
     # a trigger time with a fraction: the default time axis starts at the trigger (789 ms
     # past the second), and the first sample is 40.25 frames (20.125 ms) before it
+    # Seen to fail: with the fraction dropped from the trace keys' time in
+    # `writeSegdTraces`, this block fails.
     var frac = s
     frac.setTrigger(trig)
     frac.writeSegd(dir / "frac.sgd")

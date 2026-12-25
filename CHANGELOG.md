@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The text header of a SEG-Y file names the package's version. It named 0.1.0 (the first release) in every file; it now names the version of parseSSVIB.nimble. Nothing else in the file changes.
+- The text header of a SEG-Y file names the package's version. It named 0.1.0 (the first release) in every SEG-Y file written without a text of the caller's own; it now names the version of parseSSVIB.nimble. Nothing else in the file changes.
 
 ## 0.1.2
 
