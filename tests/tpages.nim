@@ -14,8 +14,8 @@
 ## links to; with a doc comment changed after `nim apidoc`; with `VibShotMagic` cut from api.md, and
 ## `TracePlan` added to it; with an example that does not compile, one that raises and one that calls
 ## `quit(0)`; and with tools/apidoc.nim no longer following the names toseg.nim passes on, taking
-## them from any module beside it, showing what an `except` leaves out, naming an error once a call,
-## or leaving the compiler's NaN as it is.
+## them from any module beside it, showing what an `except` leaves out, keeping the compiler's
+## notes on effects, or leaving the compiler's NaN as it is.
 
 import std/[os, osproc, sets, strutils, tables]
 from std/unicode import Rune, `$`, `==`, isAlpha, runes, size, toLower
@@ -126,7 +126,7 @@ const
 type Level* = object
   value*: float = NaN
 proc kept*() = ## Kept.
-  discard
+  raise newException(ValueError, "no")
 """,
   )
   writeFile(
@@ -140,6 +140,8 @@ proc kept*() = ## Kept.
   doAssert names == @["## parseSSVIB/whole", "### `twin`", "### `Level`", "### `kept`"],
     "nim apidoc shows other names than the export statements: " & $names
   doAssert "the first twin" in api, "nim apidoc shows the twin of the other module"
+  doAssert "raises" notin api.toLowerAscii and "{." notin api,
+    "nim apidoc shows the compiler's notes on effects:\n" & api
   doAssert "value*: float = NaN" in api, "nim apidoc garbles a default of NaN:\n" & api
 
 proc passedOn(source: string): seq[string] =
@@ -168,7 +170,7 @@ proc checkApi(root: string) =
   for name in shown:
     doAssert name in passed or " " & name & "*" in source,
       "docs/api.md has " & name & ", which toseg.nim neither declares nor passes on"
-  when not defined(windows): # the compiler words some effects by platform
+  when not defined(windows): # written on Linux; Windows' wording of it is untried
     doAssert api == apiText(root), "docs/api.md is out of date: run `nim apidoc`"
 
 proc runExamples(root: string, pages: seq[string]) =
@@ -255,8 +257,7 @@ proc main*() =
   doAssert "docs/index.md" in readme, "README.md does not lead to docs/index.md"
   doAssert examples(root / "README.md").len > 0, "README.md has no example"
 
-  when not defined(windows): # the compiler words some effects by platform
-    checkTool()
+  checkTool()
   checkApi(root)
   runExamples(root, pages)
 

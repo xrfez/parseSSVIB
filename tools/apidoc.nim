@@ -107,38 +107,26 @@ proc plain(html: string): string =
     text = text.replace("\n\n\n", "\n\n")
   text.strip
 
-proc signature(entry: JsonNode): (string, string) =
-  ## The declaration without the compiler's notes on effects, and what it raises, in words.
+proc signature(entry: JsonNode): string =
+  ## The declaration without the compiler's notes on effects. Its `raises` list is an upper
+  ## bound and can name errors no caller meets: the doc comments say what is raised.
   var code = entry["code"].getStr.strip
   if entry["type"].getStr notin ["skType", "skConst", "skVar", "skLet"]:
     let pragma = code.rfind("{.")
     if pragma > 0:
-      let effects = code[pragma .. ^1].splitWhitespace.join(" ")
-      let at = effects.find("raises: [")
-      if at >= 0:
-        let what = effects[at + "raises: [".len .. ^1].split(']')[0]
-        result[1] =
-          if what.len == 0:
-            "Raises nothing."
-          else:
-            # The compiler names an error once for each call that raises it.
-            "Raises: " & what.split(',').mapIt(it.strip).deduplicate.join(", ") & "."
       code = code[0 ..< pragma].strip
-  result[0] = code.replace(NotANumber, "NaN")
+  code.replace(NotANumber, "NaN")
 
 proc section(title: string, entries: seq[JsonNode]): string =
   if entries.len == 0:
     return
   result = "\n## " & title & "\n"
   for entry in entries:
-    let (code, raises) = entry.signature
     result.add "\n### `" & entry["name"].getStr.strip(chars = {'`'}) &
-      "`\n\n```nim fragment\n" & code & "\n```\n"
+      "`\n\n```nim fragment\n" & entry.signature & "\n```\n"
     let description = entry{"description"}.getStr.plain
     if description.len > 0:
       result.add "\n" & description & "\n"
-    if raises.len > 0:
-      result.add "\n" & raises & "\n"
 
 proc apiText*(root: string): string =
   ## The text of docs/api.md for the project at `root`.
@@ -171,6 +159,7 @@ proc apiText*(root: string): string =
   result =
     "# " & Main & ": the API\n\nEverything `import " & Main &
     "` gives you. Written by `nim apidoc` from the doc comments in `src/`: change those, not this page.\n" &
+    "`SegyOutputOptions`, `SeismicWriter`, `SegdChannelType`, `TraceKeys` and other names that are not on this page are parseSEG's.\n" &
     "For tasks and examples start at [index.md](index.md).\n"
   # A symbol exported by its name alone comes from a module the main one imports itself, when one of
   # them has it: an internal module may use the same name.
@@ -197,7 +186,7 @@ proc apiText*(root: string): string =
     for entry in parseFile(path){"entries"}.getElems:
       let name = entry["name"].getStr.strip(chars = {'`'})
       let whole = title in public.modules and name notin public.modules[title]
-      if title == Main or whole or title notin public.modules and single(title, name):
+      if title == Main or whole or (title notin public.modules and single(title, name)):
         sections.mgetOrPut(title, @[]).add entry
       elif (title, name) in passed:
         sections.mgetOrPut(passed[(title, name)], @[]).add entry

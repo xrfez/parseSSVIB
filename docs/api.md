@@ -1,6 +1,7 @@
 # parseSSVIB: the API
 
 Everything `import parseSSVIB` gives you. Written by `nim apidoc` from the doc comments in `src/`: change those, not this page.
+`SegyOutputOptions`, `SeismicWriter`, `SegdChannelType`, `TraceKeys` and other names that are not on this page are parseSEG's.
 For tasks and examples start at [index.md](index.md).
 
 ## parseSSVIB/decode
@@ -13,8 +14,6 @@ func vibKind(head: openArray[byte]): VibKind
 
 The kind of file that starts with `head` (4 bytes are enough): `vkSignature` for `VIB` and 11, `vkOther` for `VIB` and another number, `vkNotVib` for anything else, also a `head` shorter than 4 bytes. Never raises.
 
-Raises nothing.
-
 ### `looksLikeVib`
 
 ```nim fragment
@@ -22,8 +21,6 @@ func looksLikeVib(head: openArray[byte]): bool
 ```
 
 True when `head` starts as a signature record: `VIB`, 11, at least 47 bytes and a valid start date and time. Never raises. For a file list that only has the start of each file.
-
-Raises nothing.
 
 ### `posixSeconds`
 
@@ -33,8 +30,6 @@ func posixSeconds(t: VibTime): int64
 
 UTC POSIX seconds of `t`, without its nanoseconds. Exact.
 
-Raises nothing.
-
 ### `posixTime`
 
 ```nim fragment
@@ -42,8 +37,6 @@ func posixTime(t: VibTime): float64
 ```
 
 UTC POSIX seconds of `t`, with its nanoseconds as a fraction (a `float64` holds about 0.2 microseconds of a time near now: keep `t` where an exact time matters).
-
-Raises nothing.
 
 ### `$`
 
@@ -53,8 +46,6 @@ func `$`(t: VibTime): string
 
 ISO 8601 with microseconds, `2001-02-03T04:05:06.789000Z`.
 
-Raises nothing.
-
 ### `vibFileStem`
 
 ```nim fragment
@@ -62,8 +53,6 @@ func vibFileStem(s: VibShot; serial: int64): string
 ```
 
 A file name (without extension) for output made from `s`: the controller's serial, zero-padded to four digits (a serial above 9999 gives a wider stem), the time and `_vib`. The serial is not in the file: the caller says it (see `serialFromPath`, or the `.dat` file of the sweep). With the trigger time known (`setTrigger`) the stem has it to the nanosecond, as `datFileStem` of the `.dat` file would plus `_vib`, so the two sort together and never collide: `0042_20010203T040506.789000000Z_vib`. Without it, the second the recording began: `0042_20010203T040506Z_vib`. Holds no character Windows forbids. Raises `ValueError` for a negative serial.
-
-Raises: ValueError.
 
 ### `serialFromPath`
 
@@ -73,8 +62,6 @@ func serialFromPath(path: string): int64
 
 The number in the name of the folder two levels above the file, for the layout controllers' folders have (`<serial>/<date>/NNNN.VIB`): a folder named by exactly four digits. -1 when the folder is named otherwise (a year folder `2023` is four digits too: the caller checks the layout). A convenience: the caller decides what the serial is.
 
-Raises nothing.
-
 ### `nameNumberOf`
 
 ```nim fragment
@@ -82,8 +69,6 @@ func nameNumberOf(path: string): int64
 ```
 
 The digits of a `NNNN.VIB` file name (1 to 9 digits; the extension in any case), else -1. The controller counts its `.vib` files with them.
-
-Raises nothing.
 
 ### `len`
 
@@ -93,8 +78,6 @@ func len(s: VibShot): int
 
 Frames present.
 
-Raises nothing.
-
 ### `samples`
 
 ```nim fragment
@@ -102,8 +85,6 @@ func samples(s: VibShot; c: VibChannel): seq[float32]
 ```
 
 The counts of channel `c` as `float32`; every 16-bit count is exact.
-
-Raises nothing.
 
 ### `samples`
 
@@ -113,8 +94,6 @@ func samples(s: VibShot; v: VibCycleValue): seq[float32]
 
 The per-cycle value `v` as stored.
 
-Raises nothing.
-
 ### `triggerWindow`
 
 ```nim fragment
@@ -123,8 +102,6 @@ func triggerWindow(s: VibShot): tuple[lo, hi: float64]
 
 The POSIX seconds the trigger lies in, for pairing the file with the `.dat` of its sweep. With a trigger frame known: the start second plus the frame times the interval, plus 0 to 1.02 s (the first frame lies 0.016 to 1.005 s after the start second in every file seen). Without one: the start second plus 0.2 to 1.5 s (the trigger lay 0.30 to 1.41 s after it).
 
-Raises nothing.
-
 ### `setTrigger`
 
 ```nim fragment
@@ -132,8 +109,6 @@ proc setTrigger(s: var VibShot; t: VibTime; frame = NaN)
 ```
 
 Records the trigger time from elsewhere (the `.dat` file of the sweep): `t`, UTC. `frame` is the trigger as a fractional frame and replaces the estimate (source `tsGiven`, no uncertainty); NaN keeps the estimate. Raises `ValueError` for a time that is not a valid date, or a frame beyond the shot's frames or below 0.
-
-Raises: ValueError.
 
 ### `parseVibInfo`
 
@@ -144,8 +119,6 @@ proc parseVibInfo(head: openArray[byte]; fileSize: int64;
 
 Everything about a file but its samples, from `head` (its first `min(fileSize, 47)` bytes at least) and the file's size. A file that ends inside a frame is not refused: `complete` is false with the reason in words. Raises `VibFormatError` as `parseVib` does for what it can see, `VibIncompleteError` for a header cut short or a file without a frame, and `ValueError` for a bad interval or a `head` too short.
 
-Raises: ValueError, VibFormatError, VibIncompleteError.
-
 ### `parseVibInfo`
 
 ```nim fragment
@@ -154,8 +127,6 @@ proc parseVibInfo(data: openArray[byte]; sampleIntervalUs = DefaultIntervalUs): 
 
 `parseVibInfo` of a whole file held in memory.
 
-Raises: ValueError, VibFormatError, VibIncompleteError.
-
 ### `readVibInfo`
 
 ```nim fragment
@@ -163,8 +134,6 @@ proc readVibInfo(path: string; sampleIntervalUs = DefaultIntervalUs): VibInfo
 ```
 
 The `VibInfo` of the file at `path`, reading its first 47 bytes and nothing else (see `parseVibInfo`); `nameNumber` is set from the name. A file larger than `MaxVibBytes` raises `VibFormatError`; one that cannot be read, `IOError` with the path.
-
-Raises: VibFormatError, IOError, ValueError, VibIncompleteError.
 
 ### `decodeInto`
 
@@ -179,8 +148,6 @@ Raises `VibFormatError` for bytes that are not a signature record (the message s
 
 With `findTrigger` the sweep is fitted to the reference: a valid fit sets `triggerFrame` (with `triggerSigmaFrames`) and `triggerSource = tsEstimated`; `sweep` holds the fit either way. `endsInSweep` is always set.
 
-Raises: ValueError, VibFormatError, VibIncompleteError.
-
 ### `parseVib`
 
 ```nim fragment
@@ -189,8 +156,6 @@ proc parseVib(data: openArray[byte]; allowIncomplete = false;
 ```
 
 Decodes the bytes of a `.vib` file; see `decodeInto`. `sampleIntervalUs` is the interval of the frames: the file does not state it, so this is an assumption of the caller (500 us for every file seen).
-
-Raises: ValueError, VibFormatError, VibIncompleteError.
 
 ### `readVibInto`
 
@@ -202,8 +167,6 @@ proc readVibInto(path: string; s: var VibShot; buffer: var seq[byte];
 
 Reads the file at `path` into `buffer` (which the caller keeps for the next file) and decodes it into `s`; see `decodeInto`. Sets `nameNumber` from the name. A file larger than `MaxVibBytes` raises `VibFormatError` before it is read; one that cannot be read, `IOError` with the path.
 
-Raises: VibFormatError, IOError, ValueError, VibIncompleteError.
-
 ### `readVib`
 
 ```nim fragment
@@ -212,8 +175,6 @@ proc readVib(path: string; allowIncomplete = false;
 ```
 
 Reads and decodes the file at `path` (see `decodeInto`); `nameNumber` is set from the name.
-
-Raises: VibFormatError, IOError, ValueError, VibIncompleteError.
 
 ## parseSSVIB/sweep
 
@@ -261,8 +222,6 @@ Fits a linear sweep to the zero crossings of `reference` (any 16-bit channel tha
 
 Assumptions: a clean reference at full scale (the controllers seen have a few counts of noise at most, and a reference with more noise near zero makes extra crossings that break the count, so the fit is then refused or wrong), and a sweep that is long enough: a short logarithmic sweep can pass the residual limit and still put the trigger a few frames off. `triggerSigmaFrames` is the fit's formal error. It does not include a constant offset of up to about 0.02 frames that a controller's reference can have against the trigger, so the actual scatter is wider than the stated sigma. Never raises: an interval that is not finite, below 0.01 us or not positive gives an invalid fit.
 
-Raises nothing.
-
 ### `endsInSweep`
 
 ```nim fragment
@@ -270,8 +229,6 @@ func endsInSweep(reference: openArray[int16]): bool
 ```
 
 True when the record stops inside the sweep: the largest magnitude in the last `TailFrames` frames is above a quarter of the largest in the whole reference (0.999 of it in the one stopped recording seen, at most 0.05 in the others). A reference that is all zeros does not end in a sweep. A file cut at a frame boundary looks the same as a stopped recording.
-
-Raises nothing.
 
 ## parseSSVIB/toseg
 
@@ -307,8 +264,6 @@ proc shotBlock(s: VibShot; opts: VibWriteOptions): seq[byte]
 
 The 1280-byte shot block of `s` written with `opts`: every value of the record that is not a sample (the decoded frame count, trigger and sweep fit, the caller's record number, serial and `.dat` file number, the options), a table of the traces written (what each is, its codes, unit, factor and mean) and the file's 47 header bytes, verbatim. Big-endian, laid out as the vendor maps in `vendormaps/` say (byte 1 `VibShotMagic`, layout version 1, block length 1280). An integer that is not known is 0xFFFFFFFF, a float NaN, the trigger time zeros (with `triggerKnown` 0); unused bytes are 0, and the 76 of `incompleteWhy` are blanks after the words, cut at the last space. The samples are not in it, and no sign is changed anywhere. Raises `VibWriteError` for options `writeSegy` refuses or a value the block cannot hold.
 
-Raises: VibWriteError, ValueError.
-
 ### `writeSegyTraces`
 
 ```nim fragment
@@ -318,8 +273,6 @@ proc writeSegyTraces(w: var SeismicWriter; s: VibShot; opts = VibWriteOptions();
 
 Appends the traces of `s` to the open SEG-Y writer `w`: one record. `major` is the writer's SEG-Y revision (0, 1 or 2; `extHeader` means 2): Rev 0 knows trace codes 1 to 8 only, and the traces' status is set so that parseSEG still keeps the codes. `extHeader` must be set only for a Rev 2 or later writer (the default, false, suits every revision): the time's nanoseconds then go exactly into Trace Header Extension 1, which a Rev 1 or Rev 0 writer has not got (it would refuse them). Without it the time goes in as seconds with a fraction, as far as the format and the writer keep one. `writeSegy` sets it from its options. Raises `VibWriteError` (see the module's text), also for `externalConverter` with `extHeader` (Rev 2).
 
-Raises: VibWriteError, ValueError, IOError.
-
 ### `writeSegdTraces`
 
 ```nim fragment
@@ -327,8 +280,6 @@ proc writeSegdTraces(w: var SeismicWriter; s: VibShot; opts = VibWriteOptions())
 ```
 
 Appends the traces of `s` to the open SEG-D Rev 3 writer `w`, one record numbered by `opts.record` (records must not go backwards: sort shots by number). The time is kept to the microsecond, the resolution of SEG-D's timestamps. With `vendorLayout` the first trace of the record carries the shot block as the record's external header. The traces stand in the order written; the writer makes one channel set per channel type, in the order the types first appear, so a reader that goes by sets sees the traces grouped by type. Raises `VibWriteError` (see the module's text), also for `externalConverter`.
-
-Raises: VibWriteError, ValueError, IOError.
 
 ### `withVibShotCard`
 
@@ -338,8 +289,6 @@ func withVibShotCard(cards: seq[string]): seq[string]
 
 `cards` as the first 36 cards (blank ones added, those beyond the 36th dropped) and card 37 `VibShotCardText`, which a SEG-Y file with shot stanzas must carry.
 
-Raises nothing.
-
 ### `textCards`
 
 ```nim fragment
@@ -348,8 +297,6 @@ proc textCards(s: VibShot; opts: VibWriteOptions): seq[string]
 
 The textual header cards of a SEG-Y file written from `s`: each at most 76 characters (parseSEG adds a card number), longer lines continued on the next card, at most 38 cards; with `vendorLayout` the first 36 and card 37 (`withVibShotCard`). Raises `VibWriteError` for options `writeSegy` would refuse.
 
-Raises: VibWriteError.
-
 ### `addShotBlock`
 
 ```nim fragment
@@ -357,8 +304,6 @@ proc addShotBlock(w: var SeismicWriter; s: VibShot; opts = VibWriteOptions())
 ```
 
 Adds the shot block of `s` to the open SEG-Y writer `w` as the stanza `parseSSVIB:Shot v1`. Call it for every shot to go into the file, before the first trace of any (parseSEG takes stanzas only then), and open the writer with a text header that holds card 37 (`withVibShotCard`, which `textCards` applies with `vendorLayout`). `writeSegy` does all of it for one shot. Raises `VibWriteError`, also for parseSEG's refusals (after the first trace, a SEG-D writer, Rev 0).
-
-Raises: VibWriteError, ValueError, IOError.
 
 ### `writeSegy`
 
@@ -369,8 +314,6 @@ proc writeSegy(s: VibShot; path: string; opts = SegyOutputOptions();
 
 Writes `s` as a SEG-Y file at `path`, replacing a file there: one record and the traces `vib` chooses (see the module's text). When `opts.text` is empty the textual header names the file, the time axis, the traces and the units. Raises `VibWriteError` (an `externalConverter` shot needs a Rev 1 `opts.revision`), and `IOError` with the writer's diagnostics when it reports any.
 
-Raises: VibWriteError, IOError, ValueError.
-
 ### `writeSegd`
 
 ```nim fragment
@@ -378,8 +321,6 @@ proc writeSegd(s: VibShot; path: string; vib = VibWriteOptions())
 ```
 
 Writes `s` as a SEG-D Rev 3 file at `path`, replacing a file there: one record, a channel set per channel type, 32-bit float samples. The recording time is the time of t = 0 when the trigger time is known and the shot has a trigger frame, else the second the recording began. No free text: only the shot block (`vendorLayout`) flags an incomplete recording. Raises `VibWriteError`, and `IOError` with the writer's diagnostics when it reports any.
-
-Raises: VibWriteError, Exception, IOError, ValueError.
 
 ### `writeSegyTo`
 
@@ -391,8 +332,6 @@ proc writeSegyTo(s: VibShot; folder: string; serial: int64;
 
 `writeSegy` into `folder` (made when missing) under the name `vibFileStem(s, serial)` and `.sgy`; returns the path. The serial is the controller's: the file does not hold it, so the caller says it (and it goes into the text header). An existing file raises `VibWriteError` unless `overwrite`: the name is claimed exclusively (see `claimedPath`), so two writers after the same name cannot both succeed. While the file is being written an empty file stands at the name. A folder that cannot be made is an `IOError`.
 
-Raises: VibWriteError, ValueError, IOError, CloseDiagnostics, CatchableError.
-
 ### `writeSegdTo`
 
 ```nim fragment
@@ -401,8 +340,6 @@ proc writeSegdTo(s: VibShot; folder: string; serial: int64;
 ```
 
 `writeSegyTo`'s SEG-D twin: `writeSegd` into `folder` under `vibFileStem(s, serial)` and `.sgd`; returns the path. As `writeSegyTo`.
-
-Raises: VibWriteError, ValueError, IOError, Exception, CloseDiagnostics, CatchableError.
 
 ### `VibUnits`
 
@@ -490,8 +427,6 @@ func segyTraceCode(c: VibChannel; primary = vsB): int16
 
 The SEG-Y trace code of channel `c`: 21 for the reference, 19 and 18 for the baseplate and reaction-mass accelerations of the `primary` set, 256 plus the column number for every other channel.
 
-Raises nothing.
-
 ### `segyTraceCode`
 
 ```nim fragment
@@ -499,8 +434,6 @@ func segyTraceCode(v: VibCycleValue): int16
 ```
 
 265 and 266: 256 plus the column number.
-
-Raises nothing.
 
 ### `segyGroundForceCode`
 
@@ -510,8 +443,6 @@ func segyGroundForceCode(which: VibSet; primary = vsB): int16
 
 20 for the ground force of the `primary` set, 267 for the other's.
 
-Raises nothing.
-
 ### `segdChannelType`
 
 ```nim fragment
@@ -519,8 +450,6 @@ func segdChannelType(c: VibChannel; primary = vsB; reference = sctSourceRefSweep
 ```
 
 The SEG-D Rev 3 channel type: source reference sweep (0x96, or `reference`), base plate (0x95) and mass (0x99) of the `primary` set, valve (0x9B), excitation (0x9A) for the drive, other (0x97) for everything else.
-
-Raises nothing.
 
 ### `toTraceKeys`
 
@@ -530,8 +459,6 @@ func toTraceKeys(s: VibShot; code: int16; channel: int;
 ```
 
 The keys of trace number `channel` (from 1) of `s` in parseSEG's shape: the record number, the trace `code`, its status for SEG-Y revision `segyMajor` (see `statusOf`: auxiliary for codes 18 to 22, unknown for the codes above 22, and in Rev 0 for every code but 1), the interval as `s` says, the time of sample `firstFrame` as `t0Ms` (see `parseSSVIB/toseg` on the time axis) and as `time` the time of t = 0 when the trigger time is known and the shot has a trigger frame, else the second the recording began. No position, line or station.
-
-Raises nothing.
 
 ## parseSSVIB/types
 
@@ -741,8 +668,6 @@ func scaleOf(s: VibInfo; c: VibChannel; k: VibScale; force = true): float64
 
 The factor that turns the counts of `c` into physical values, from the header of `s` and the constants `k`: see the module's table. `force` chooses pounds-force over g for the accelerations. Raises `ValueError` when a header value or a constant it needs is not finite and above 0.
 
-Raises: ValueError.
-
 ### `physical`
 
 ```nim fragment
@@ -751,8 +676,6 @@ func physical(s: VibShot; c: VibChannel; k: VibScale; force = true): seq[float32
 
 Channel `c` in physical values: `float32(scaleOf(...) * count)`, the sign as recorded. Raises `ValueError` as `scaleOf` does.
 
-Raises: ValueError.
-
 ### `groundForce`
 
 ```nim fragment
@@ -760,5 +683,3 @@ func groundForce(s: VibShot; which = vsB; k = VibScale()): seq[float32]
 ```
 
 The ground force of accelerometer set `which`, computed as the baseplate weight times the baseplate acceleration plus the reaction-mass weight times the reaction-mass acceleration, per frame, in `float64` and then `float32`. With `k.accMvPerCount` given the counts are scaled to pounds-force (an estimate, as good as the constant); without it the values are in pound-counts: the same shape, proportional to pounds-force. The sign is as recorded. Raises `ValueError` for a weight, or a given constant or the sensitivity, that is not finite and above 0, and for two channels of different lengths (a shot that was not decoded).
-
-Raises: ValueError.
