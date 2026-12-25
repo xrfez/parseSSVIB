@@ -8,7 +8,8 @@
 ## The text header names the package's version, which is not the first release's: before
 ## a SEG-Y file is hashed, its version card is put back to the first release's text
 ## (0.1.0), so the table needs no new hashes at a release. Seen to fail: with that step
-## left out, the SEG-Y rows differ.
+## left out, the SEG-Y rows differ. Seen to fail: with words added after the version on the
+## card ("written by parseSSVIB 0.1.2 extra words" in toseg.nim), the blank check fails.
 ##
 ## Seen to fail: with the order of the default plan changed (cycle values before the
 ## channels), the hashes differ.
@@ -43,13 +44,17 @@ proc ebcdic(text: string): string =
 
 proc firstRelease(data: string): string =
   ## `data`, a SEG-Y file, with its version card put back to the first release's text:
-  ## 0.1.0, the card padded with blanks to its length.
-  let now = ebcdic("written by parseSSVIB " & nimbleVersion())
+  ## 0.1.0, the card padded with blanks to its length. Words after the version on the same
+  ## card must be blanks too, or they would be replaced without being hashed.
+  let plain = "written by parseSSVIB " & nimbleVersion()
+  let now = ebcdic(plain)
   let at = data.find(now)
-  doAssert at >= 0, "no version card '" & now & "' in the file"
+  doAssert at >= 0, "no version card '" & plain & "' in the file"
   let cardEnd = (at div 80 + 1) * 80
-  let card = ebcdic("written by parseSSVIB " & FirstRelease).alignLeft(cardEnd - at,
-    ebcdic(" ")[0])
+  let blank = ebcdic(" ")[0]
+  doAssert data[at + now.len ..< cardEnd].allCharsInSet({blank}),
+    "text after '" & plain & "' on its card"
+  let card = ebcdic("written by parseSSVIB " & FirstRelease).alignLeft(cardEnd - at, blank)
   result = data[0 ..< at] & card & data[cardEnd .. ^1]
 
 type Case = tuple[name: string; vib: VibWriteOptions; segd: bool; major: uint8]
