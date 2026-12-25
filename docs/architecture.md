@@ -70,6 +70,7 @@ its header says what was broken to see it fail. The guards:
 | `tvendor.nim` | the shot block's layout against the two maps in `vendormaps/` |
 | `tfuzz.nim` | hostile input raises nothing but `VibFormatError` |
 | `tformat.nim` | every Nim file is formatted as `nim fmt` leaves it |
+| `tpages.nim` | the README and the pages of `docs/`: links, whole examples that compile and run, and `api.md` as `nim apidoc` writes it |
 | `tdeps.nim` | `tools/deps.nim` finds a lock that does not match the requirements |
 | `tcontainer.nim` | `contrib/devcontainer` keeps up with CI, and the README links to it |
 
