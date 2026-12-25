@@ -1,0 +1,2 @@
+# Tests compare bytes and text: check out with LF everywhere, also on Windows.
+* text=auto eol=lf

@@ -2,12 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, devel ]
     paths:
       - '**'
       - '!**.md'
   pull_request:
-    branches: [ main ]
+    branches: [ main, devel ]
     paths:
       - '**'
       - '!**.md'
@@ -20,7 +20,9 @@ concurrency:
 
 jobs:
   linux:
+    if: ${{ !github.event.repository.private }}   # free on public repositories only
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,7 +30,7 @@ jobs:
       - name: Set up Nim
         uses: jiro4989/setup-nim-action@v2
         with:
-          nim-version: '2.4.2' # the build uses its bundled atlas
+          nim-version: '2.4.4' # the build uses its bundled atlas
 
       # Safe here: a CI checkout has no local working copies under deps/.
       - name: Fetch dependencies (Atlas)
@@ -57,7 +59,9 @@ jobs:
         run: nim bench
 
   windows:
+    if: ${{ !github.event.repository.private }}   # free on public repositories only
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -65,7 +69,7 @@ jobs:
       - name: Set up Nim
         uses: jiro4989/setup-nim-action@v2
         with:
-          nim-version: '2.4.2'
+          nim-version: '2.4.4'
 
       - name: Fetch dependencies (Atlas)
         run: atlas rep atlas.lock
