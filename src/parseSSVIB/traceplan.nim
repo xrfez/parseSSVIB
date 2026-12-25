@@ -21,12 +21,12 @@ const
   ConverterCodes = [21'i16, 19, 18, 20, 29, 28, 30, 33, 34, 35, 36, 1, 1]
 
 type
-  VibUnits* = enum
+  VibUnits* = enum ## The units of the samples written.
     vuCounts ## raw counts, as recorded (default)
     vuPhysical
       ## pounds-force, g and percent, by `scaleOf` (needs `VibWriteOptions.scale`)
 
-  VibTraceOrder* = enum
+  VibTraceOrder* = enum ## The order of the traces in the file.
     voFile
       ## the channels in file order, then the per-cycle values, then the ground forces
     voForces
@@ -35,7 +35,7 @@ type
       ## valve, mass displacement, drive; the per-cycle values. A trace that is not
       ## chosen is left out and the rest keep their order.
 
-  VibTimeAxis* = enum
+  VibTimeAxis* = enum ## Which instant of the record is t = 0.
     vaTrigger
       ## t = 0 at the trigger frame: sample 0 is at minus the trigger frame times the
       ## interval. Falls back to `vaRecord` for a shot without a trigger frame.
@@ -92,17 +92,17 @@ type
     tkGround ## computed: the ground force of a set
 
   TracePlan* = object ## One trace to write: what it holds and its codes.
-    kind*: TraceKind
+    kind*: TraceKind ## where its samples come from
     channel*: VibChannel ## for `tkChannel`
     cycle*: VibCycleValue ## for `tkCycle`
     which*: VibSet ## for `tkGround`
     code*: int16 ## the SEG-Y trace code
-    segd*: SegdChannelType
+    segd*: SegdChannelType ## the SEG-D channel type
     name*: string ## what the text header calls it
 
   OutTrace* = object ## One trace as parseSEG's writer takes it.
-    keys*: TraceKeys
-    samples*: seq[float32]
+    keys*: TraceKeys ## its header values, by `toTraceKeys`
+    samples*: seq[float32] ## scaled, from the first frame written on
     channelType*: SegdChannelType ## for SEG-D
 
 func segyTraceCode*(c: VibChannel, primary = vsB): int16 =
@@ -226,10 +226,11 @@ func toTraceKeys*(
     segyMajor = 1,
 ): TraceKeys =
   ## The keys of trace number `channel` (from 1) of `s` in parseSEG's shape: the record
-  ## number, the trace `code`, its status for SEG-Y revision `segyMajor` (see `statusOf`: auxiliary for codes 18 to
-  ## 22, unknown for the codes above 22, and in Rev 0 for every code but 1), the interval as `s` says, the
-  ## time of sample `firstFrame` as `t0Ms` (see `parseSSVIB/toseg` on the time axis)
-  ## and the clock time of t = 0 as `time`. No position, line or station.
+  ## number, the trace `code`, its status for SEG-Y revision `segyMajor` (see
+  ## `statusOf`: auxiliary for codes 18 to 22, unknown for the codes above 22, and in
+  ## Rev 0 for every code but 1), the interval as `s` says, the time of sample
+  ## `firstFrame` as `t0Ms` (see `parseSSVIB/toseg` on the time axis) and the clock time
+  ## of t = 0 as `time`. No position, line or station.
   result = initTraceKeys()
   result.record = float64(recordOf(s, opts))
   result.channel = float64(channel)

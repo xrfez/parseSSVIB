@@ -1,11 +1,13 @@
 ## The public names of the writers' side, as a caller reaches them: by `import parseSSVIB`
 ## (plain, `parseSSVIB.X` and `toseg.X`) and by importing `parseSSVIB/toseg` itself. Each
 ## one is there, with its overloads, enum values, fields and defaults; the helpers that
-## choose and scale the traces are not.
+## choose and scale the traces and those that lay out the shot block are not.
 ##
 ## Seen to fail: with `recordOf` exported from `toseg.nim`, `helpersHidden` names it, and
-## with `traceplan` exported whole in place of the list of names it does so too; with
-## `segyGroundForceCode` no longer exported, `namesPublic` names it.
+## with `traceplan` exported whole it names `TraceKind`; with
+## `segyGroundForceCode` no longer exported, `namesPublic` names it. With `shotblock`
+## exported whole, `helpersHidden` names `checkBlockFields`; with `VibShotMagic` left out
+## of the list, `namesPublic` names it.
 
 import parseSSVIB
 from parseSSVIB/toseg as direct import nil
@@ -114,6 +116,20 @@ proc main*() =
     eachWay(Factors, hidden)
     eachWay(factorsOf, hidden)
     eachWay(outTraces, hidden)
+    eachWay(ShotLayoutVersion, hidden)
+    eachWay(MaxTableTraces, hidden)
+    eachWay(TableAt, hidden)
+    eachWay(TableEntryBytes, hidden)
+    eachWay(HeaderAt, hidden)
+    eachWay(WhyAt, hidden)
+    eachWay(WhyBytes, hidden)
+    eachWay(None32, hidden)
+    eachWay(incompleteWords, hidden)
+    eachWay(checkBlockFields, hidden)
+    eachWay(putBe, hidden)
+    eachWay(putFloat, hidden)
+    eachWay(putId, hidden)
+    eachWay(buildBlock, hidden)
 
 when isMainModule:
   main()

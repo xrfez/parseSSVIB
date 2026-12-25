@@ -32,7 +32,8 @@ computed and by its formula.
 
 - `parseSSVIB/decode`, `types`, `sweep` and `units` need only the standard library.
   parseSEG is imported only by `parseSSVIB/toseg` and by `parseSSVIB/traceplan`, a part
-  of it that is not for callers.
+  of it that is not for callers. `parseSSVIB/shotblock`, the other part, is not for
+  callers either.
 - The decoder refuses any byte string that is not a signature record with a
   `VibFormatError` that says what is wrong. It never raises a `Defect`, never reads
   outside its input and sizes its allocation from the input's length: the file states no
