@@ -1,0 +1,118 @@
+## The public names of the writers' side, as a caller reaches them: by `import parseSSVIB`
+## (plain, `parseSSVIB.X` and `toseg.X`) and by importing `parseSSVIB/toseg` itself. Each
+## one is there, with its overloads, enum values, fields and defaults; the helpers that
+## choose and scale the traces are not.
+##
+## Seen to fail: with `recordOf` exported from `toseg.nim`, `helpersHidden` names it; with
+## `segyGroundForceCode` no longer exported, `namesPublic` names it.
+
+import parseSSVIB
+from parseSSVIB/toseg as direct import nil
+
+template eachWay(name, check: untyped) =
+  ## `check` of `name` as each kind of import spells it.
+  check(name)
+  check(parseSSVIB.name)
+  check(toseg.name)
+  check(direct.name)
+
+template public(name: untyped) =
+  doAssert declared(name), astToStr(name) & " is not public"
+
+template hidden(name: untyped) =
+  doAssert not declared(name), astToStr(name) & " is public"
+
+proc main*() =
+  block namesPublic:
+    eachWay(VibShotCardText, public)
+    eachWay(VibShotBlockBytes, public)
+    eachWay(VibShotMagic, public)
+    eachWay(VibUnits, public)
+    eachWay(VibTraceOrder, public)
+    eachWay(VibTimeAxis, public)
+    eachWay(VibWriteOptions, public)
+    eachWay(segyTraceCode, public)
+    eachWay(segyGroundForceCode, public)
+    eachWay(segdChannelType, public)
+    eachWay(toTraceKeys, public)
+    eachWay(shotBlock, public)
+    eachWay(withVibShotCard, public)
+    eachWay(textCards, public)
+    eachWay(addShotBlock, public)
+    eachWay(writeSegyTraces, public)
+    eachWay(writeSegdTraces, public)
+    eachWay(writeSegy, public)
+    eachWay(writeSegd, public)
+    eachWay(writeSegyTo, public)
+    eachWay(writeSegdTo, public)
+
+  block enumValuesPublic:
+    eachWay(vuCounts, public)
+    eachWay(vuPhysical, public)
+    eachWay(voFile, public)
+    eachWay(voForces, public)
+    eachWay(vaTrigger, public)
+    eachWay(vaRecord, public)
+
+  block bothTraceCodes:
+    # one for a channel, one for a per-cycle value
+    doAssert segyTraceCode(vcReference) == 21
+    doAssert segyTraceCode(low(VibCycleValue)) == 265
+    doAssert toseg.segyTraceCode(vcReference) == 21
+    doAssert toseg.segyTraceCode(low(VibCycleValue)) == 265
+
+  block optionFields:
+    # every field but `segdReference`, whose type is parseSEG's, with its default
+    let written = VibWriteOptions(
+      units: vuCounts,
+      scale: VibScale(),
+      force: true,
+      channels: {low(VibChannel) .. high(VibChannel)},
+      cycleValues: false,
+      groundForce: {vsB},
+      primary: vsB,
+      timeAxis: vaTrigger,
+      traceOrder: voFile,
+      removeMean: false,
+      record: -1,
+      controllerSerial: -1,
+      externalConverter: false,
+      converterCut: -1,
+      vendorLayout: true,
+      datFileNumber: -1,
+    )
+    let default = VibWriteOptions()
+    doAssert $written == $default
+    doAssert default.segdReference == segdChannelType(vcReference)
+
+  block helpersHidden:
+    eachWay(CodeReference, hidden)
+    eachWay(CodeBaseplate, hidden)
+    eachWay(CodeMass, hidden)
+    eachWay(CodeGroundForce, hidden)
+    eachWay(CodeOtherBase, hidden)
+    eachWay(CodeGroundForceOther, hidden)
+    eachWay(ConverterCodes, hidden)
+    eachWay(TraceKind, hidden)
+    eachWay(tkChannel, hidden)
+    eachWay(TracePlan, hidden)
+    eachWay(OutTrace, hidden)
+    eachWay(fail, hidden)
+    eachWay(recordOf, hidden)
+    eachWay(hasTrigger, hidden)
+    eachWay(originFrame, hidden)
+    eachWay(ClockTime, hidden)
+    eachWay(clockOfZero, hidden)
+    eachWay(statusOf, hidden)
+    eachWay(meanOf, hidden)
+    eachWay(plan, hidden)
+    eachWay(TraceUnit, hidden)
+    eachWay(tuCounts, hidden)
+    eachWay(unitOf, hidden)
+    eachWay(columnsOf, hidden)
+    eachWay(Factors, hidden)
+    eachWay(factorsOf, hidden)
+    eachWay(outTraces, hidden)
+
+when isMainModule:
+  main()
