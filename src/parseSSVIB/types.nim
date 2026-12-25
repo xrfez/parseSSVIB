@@ -4,8 +4,8 @@
 type
   VibChannel* = enum
     ## The nine 16-bit channels, in file order (frame columns 0 to 8). The names are
-    ## what the channels are most probably; the evidence is in the module docs of
-    ## `parseSSVIB/decode`.
+    ## what the channels are most probably; docs/guide/read-a-file.md tells what is known
+    ## of each.
     vcReference = "reference"
     vcBaseplateA = "baseplate acceleration, set A"
     vcMassA = "reaction-mass acceleration, set A"
@@ -30,7 +30,7 @@ type
       ## accelerometer set A: the set the controller's QC report follows (probable)
     vsB = "B" ## accelerometer set B: the set the `.dat` file records
 
-  VibKind* = enum
+  VibKind* = enum ## What the first four bytes say a file is (`vibKind`).
     vkNotVib ## not "VIB", or shorter than 4 bytes
     vkSignature ## byte 3 is 11: the record this library decodes
     vkOther ## "VIB" with another byte 3 (6 is known): a different file, not decoded
@@ -80,7 +80,7 @@ type
     rmsCycles*: float64 = NaN ## the rms of the phase residuals
     crossings*: int ## zero crossings found in the reference
 
-  VibTriggerSource* = enum
+  VibTriggerSource* = enum ## Where a shot's trigger frame comes from.
     tsNone ## no trigger frame
     tsEstimated ## from the reference (the sweep fit)
     tsGiven ## set by the caller (`setTrigger`)
@@ -115,7 +115,7 @@ type
   VibScale* = object
     ## The per-count constants of the external converter. There are no built-in
     ## values: the caller says them. NaN means not given; a value that needs it raises
-    ## `ValueError`.
+    ## `ValueError`, a writer `VibWriteError`.
     accMvPerCount*: float64 = NaN ## `g = counts * this / sensitivity`
     torquePctPerCount*: float64 = NaN ## torque-motor current, percent per count
     lvdtFactor*: float64 = NaN
@@ -123,7 +123,7 @@ type
     drivePerCount*: float64 = NaN ## the drive output, per count (its unit is unknown)
 
 const
-  VibHeaderBytes* = 47
-  VibFrameBytes* = 26
+  VibHeaderBytes* = 47 ## the size of a file's header
+  VibFrameBytes* = 26 ## the size of a frame: one sample of every channel
   VibSignatureKind* = 11 ## the value of byte 3 of the records this library decodes
   MaxVibBytes* = 64 shl 20 ## larger files are refused before reading

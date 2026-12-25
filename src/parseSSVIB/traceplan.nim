@@ -229,10 +229,10 @@ func toTraceKeys*(
     segyMajor = 1,
 ): TraceKeys =
   ## The keys of trace number `channel` (from 1) of `s` in parseSEG's shape: the record
-  ## number, the trace `code`, its status for SEG-Y revision `segyMajor` (see
-  ## `statusOf`: auxiliary for codes 18 to 22, unknown for the codes above 22, and in
-  ## Rev 0 for every code but 1), the interval as `s` says, the time of sample
-  ## `firstFrame` as `t0Ms` (see `parseSSVIB/toseg` on the time axis) and as `time` the
+  ## number, the trace `code`, its status for SEG-Y revision `segyMajor`
+  ## (auxiliary for codes 18 to 22, unknown for the codes above 22, and in Rev 0 for every
+  ## code but 1), the interval as `s` says, the time of sample `firstFrame` as `t0Ms`, in
+  ## ms from the t = 0 that `opts.timeAxis` chooses, and as `time` the
   ## time of t = 0 when the trigger time is known and the shot has a trigger frame, else
   ## the second the recording began. No position, line or station.
   result = initTraceKeys()

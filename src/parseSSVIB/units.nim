@@ -40,8 +40,9 @@ func sensitivityOf(h: VibHeader, c: VibChannel): float64 =
 
 func scaleOf*(s: VibInfo, c: VibChannel, k: VibScale, force = true): float64 =
   ## The factor that turns the counts of `c` into physical values, from the header of
-  ## `s` and the constants `k`: see the module's table. `force` chooses pounds-force
-  ## over g for the accelerations. Raises `ValueError` when a header value or a
+  ## `s` and the constants `k`: docs/guide/read-a-file.md has the table of the units and
+  ## the constant each channel needs. `force` chooses pounds-force over g for the
+  ## accelerations. Raises `ValueError` when a header value or a
   ## constant it needs is not finite and above 0.
   case c
   of vcReference:

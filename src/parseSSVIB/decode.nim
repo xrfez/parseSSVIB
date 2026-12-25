@@ -334,9 +334,10 @@ proc parseVibInfo*(
   ## Everything about a file but its samples, from `head` (its first
   ## `min(fileSize, 47)` bytes at least) and the file's size. A file that ends inside
   ## a frame is not refused: `complete` is false with the reason in words. Raises
-  ## `VibFormatError` as `parseVib` does for what it can see, `VibIncompleteError` for
-  ## a header cut short or a file without a frame, and `ValueError` for a bad
-  ## interval or a `head` too short.
+  ## `VibFormatError` for bytes that are not a signature record or a size above
+  ## `MaxVibBytes`, its child `VibIncompleteError` for a header cut short or a file
+  ## without a frame, and `ValueError` for a `head` too short or an interval (500 us by
+  ## default) that is not positive and finite.
   checkInterval(sampleIntervalUs)
   if int64(head.len) < min(fileSize, int64(VibHeaderBytes)):
     raise newException(ValueError, "the first bytes of the file are missing")
@@ -346,7 +347,9 @@ proc parseVibInfo*(
 proc parseVibInfo*(
     data: openArray[byte], sampleIntervalUs = DefaultIntervalUs
 ): VibInfo =
-  ## `parseVibInfo` of a whole file held in memory.
+  ## `parseVibInfo` of a whole file held in memory (500 us by default). Raises
+  ## `VibFormatError` for bytes that are not a signature record, `VibIncompleteError` for a
+  ## header cut short or no frame, `ValueError` for an interval not positive and finite.
   parseVibInfo(data, int64(data.len), sampleIntervalUs)
 
 proc fileError(path: string, e: ref Exception) {.noinline, noreturn.} =
@@ -354,9 +357,11 @@ proc fileError(path: string, e: ref Exception) {.noinline, noreturn.} =
 
 proc readVibInfo*(path: string, sampleIntervalUs = DefaultIntervalUs): VibInfo =
   ## The `VibInfo` of the file at `path`, reading its first 47 bytes and nothing else
-  ## (see `parseVibInfo`); `nameNumber` is set from the name. A file larger than
-  ## `MaxVibBytes` raises `VibFormatError`; one that cannot be read, `IOError` with the
-  ## path.
+  ## (see `parseVibInfo`); `nameNumber` is set from the name. Raises `VibFormatError` for
+  ## a file that is not a signature record or is larger than `MaxVibBytes`,
+  ## `VibIncompleteError` for a header cut short or no frame, `IOError` with the path for
+  ## a file that cannot be read, and `ValueError` for an interval (500 us by default) that
+  ## is not positive and finite.
   var head: array[VibHeaderBytes, byte]
   var size = 0'i64
   var got = 0
@@ -397,8 +402,9 @@ proc decodeInto*(
   ## than `MaxVibBytes`) and `VibIncompleteError` for a header cut short, a file
   ## without a frame, or a file that ends inside a frame, unless `allowIncomplete` is
   ## set: then such a file gives the whole frames (`complete = false`, `incompleteWhy`
-  ## in words). `ValueError` for an interval that is not positive and finite. No input
-  ## makes it raise a `Defect` or allocate more than a small multiple of `data.len`.
+  ## in words). `ValueError` for an interval (500 us by default) that is not positive and
+  ## finite. No input makes it raise a `Defect` or allocate more than a small multiple of
+  ## `data.len`.
   ##
   ## With `findTrigger` the sweep is fitted to the reference: a valid fit sets
   ## `triggerFrame` (with `triggerSigmaFrames`) and `triggerSource = tsEstimated`;
@@ -436,9 +442,11 @@ proc parseVib*(
     sampleIntervalUs = DefaultIntervalUs,
     findTrigger = true,
 ): VibShot =
-  ## Decodes the bytes of a `.vib` file; see `decodeInto`. `sampleIntervalUs` is the
-  ## interval of the frames: the file does not state it, so this is an assumption of
-  ## the caller (500 us for every file seen).
+  ## Decodes the bytes of a `.vib` file; see `decodeInto`. The file does not state the
+  ## interval of its frames: 500 us by default, as in every file seen. Raises
+  ## `VibFormatError` for bytes that are not a signature record, `VibIncompleteError` for a
+  ## file cut short (with `allowIncomplete` only when it has no whole frame), and
+  ## `ValueError` for an interval that is not positive and finite.
   result = VibShot()
   decodeInto(result, data, allowIncomplete, sampleIntervalUs, findTrigger)
 
@@ -451,9 +459,11 @@ proc readVibInto*(
     findTrigger = true,
 ) =
   ## Reads the file at `path` into `buffer` (which the caller keeps for the next file)
-  ## and decodes it into `s`; see `decodeInto`. Sets `nameNumber` from the name. A file
-  ## larger than `MaxVibBytes` raises `VibFormatError` before it is read; one that
-  ## cannot be read, `IOError` with the path.
+  ## and decodes it into `s`; see `decodeInto`. Sets `nameNumber` from the name. Raises
+  ## `VibFormatError` for a file that is not a signature record, or larger than
+  ## `MaxVibBytes` (before it is read), `VibIncompleteError` for one cut short (with
+  ## `allowIncomplete` only when it has no whole frame), `IOError` with the path for one that
+  ## cannot be read, `ValueError` for an interval (500 us by default) not positive and finite.
   try:
     let f = open(path, fmRead)
     try:
@@ -478,8 +488,10 @@ proc readVib*(
     sampleIntervalUs = DefaultIntervalUs,
     findTrigger = true,
 ): VibShot =
-  ## Reads and decodes the file at `path` (see `decodeInto`); `nameNumber` is set from
-  ## the name.
+  ## Reads and decodes the file at `path`; `nameNumber` is set from the name, the interval is
+  ## 500 us by default. Raises `VibFormatError`, `VibIncompleteError` and `ValueError` as
+  ## `parseVib` does, `VibFormatError` also for a file larger than `MaxVibBytes`, and
+  ## `IOError` with the path for one that cannot be read.
   var buffer: seq[byte] = @[]
   result = VibShot()
   readVibInto(path, result, buffer, allowIncomplete, sampleIntervalUs, findTrigger)

@@ -255,13 +255,14 @@ proc writeSegyTraces*(
   ## Appends the traces of `s` to the open SEG-Y writer `w`: one record. `major` is the
   ## writer's SEG-Y revision (0, 1 or 2; `extHeader` means 2): Rev 0 knows trace codes 1
   ## to 8 only, and the traces' status is set so that parseSEG still keeps the codes.
-  ## `extHeader`
-  ## must be set only for a Rev 2 or later writer (the default, false, suits every
-  ## revision): the time's nanoseconds then go exactly into Trace Header Extension 1,
+  ## `extHeader` must be set only for a Rev 2 or later writer (the default, false, suits
+  ## every revision): the time's nanoseconds then go exactly into Trace Header Extension 1,
   ## which a Rev 1 or Rev 0 writer has not got (it would refuse them). Without it the
   ## time goes in as seconds with a fraction, as far as the format and the writer
-  ## keep one. `writeSegy` sets it from its options. Raises `VibWriteError` (see the
-  ## module's text), also for `externalConverter` with `extHeader` (Rev 2).
+  ## keep one. `writeSegy` sets it from its options. Raises `VibWriteError` for a shot or
+  ## an option that cannot be written (docs/limits.md lists them), also for
+  ## `externalConverter` with `extHeader` (Rev 2), and `IOError` when a write to the file
+  ## fails.
   let rev =
     if extHeader:
       max(major, 2)
@@ -283,7 +284,8 @@ proc writeSegdTraces*(w: var SeismicWriter, s: VibShot, opts = VibWriteOptions()
   ## record's external header. The traces stand in the order written; the writer makes
   ## one channel set per channel type, in the order the types first appear, so a reader
   ## that goes by sets sees the traces grouped by type. Raises
-  ## `VibWriteError` (see the module's text), also for `externalConverter`.
+  ## `VibWriteError` for a shot or an option that cannot be written (docs/limits.md lists
+  ## them), also for `externalConverter`, and `IOError` when a write to the file fails.
   checkOptions(s, opts, true)
   var block0: seq[byte] = @[]
   if opts.vendorLayout:
@@ -416,10 +418,11 @@ proc writeSegy*(
     s: VibShot, path: string, opts = SegyOutputOptions(), vib = VibWriteOptions()
 ) =
   ## Writes `s` as a SEG-Y file at `path`, replacing a file there: one record and the
-  ## traces `vib` chooses (see the module's text). When `opts.text` is empty the
+  ## traces `vib` chooses (docs/guide/write-segy-segd.md). When `opts.text` is empty the
   ## textual header names the file, the time axis, the traces and the units. Raises
-  ## `VibWriteError` (an `externalConverter` shot needs a Rev 1 `opts.revision`), and
-  ## `IOError` with the writer's diagnostics when it reports any.
+  ## `VibWriteError` for a shot or an option that cannot be written (docs/limits.md; an
+  ## `externalConverter` shot needs a Rev 1 `opts.revision`), and `IOError` when the file
+  ## cannot be written, or with the writer's diagnostics when it reports any.
   checkOptions(s, vib, false, int(opts.revision.major))
   if vib.externalConverter and opts.revision.major != 1:
     fail(
@@ -452,8 +455,9 @@ proc writeSegd*(s: VibShot, path: string, vib = VibWriteOptions()) =
   ## a channel set per channel type, 32-bit float samples. The recording time is the time
   ## of t = 0 when the trigger time is known and the shot has a trigger frame, else the
   ## second the recording began. No free text: only the shot block (`vendorLayout`) flags an
-  ## incomplete recording. Raises `VibWriteError`, and `IOError` with the writer's diagnostics
-  ## when it reports any.
+  ## incomplete recording. Raises `VibWriteError` for a shot or an option that cannot be
+  ## written (docs/limits.md), and `IOError` when the file cannot be written, or with the
+  ## writer's diagnostics when it reports any.
   checkOptions(s, vib, true)
   var w: SeismicWriter
   translating(s, "SEG-D"):
@@ -538,10 +542,11 @@ proc writeSegyTo*(
   ## `writeSegy` into `folder` (made when missing) under the name
   ## `vibFileStem(s, serial)` and `.sgy`; returns the path. The serial is the
   ## controller's: the file does not hold it, so the caller says it (and it goes into
-  ## the text header). An existing file raises `VibWriteError` unless `overwrite`: the
-  ## name is claimed exclusively (see `claimedPath`), so two writers after the same
-  ## name cannot both succeed. While the file is being written an empty file stands at
-  ## the name. A folder that cannot be made is an `IOError`.
+  ## the text header). An existing file raises `VibWriteError` unless `overwrite`: an
+  ## empty file claims the name in one step and stands there while the shot is written,
+  ## so two writers after the same name cannot both succeed. Raises `VibWriteError` also
+  ## for a negative serial and for what `writeSegy` refuses, and `IOError` when the folder
+  ## or the file cannot be written.
   var v = vib
   v.controllerSerial = serial
   checkOptions(s, v, false, int(opts.revision.major))
@@ -557,7 +562,9 @@ proc writeSegdTo*(
     overwrite = false,
 ): string =
   ## `writeSegyTo`'s SEG-D twin: `writeSegd` into `folder` under
-  ## `vibFileStem(s, serial)` and `.sgd`; returns the path. As `writeSegyTo`.
+  ## `vibFileStem(s, serial)` and `.sgd`; returns the path. Raises `VibWriteError` for a
+  ## file that exists (unless `overwrite`), a negative serial and what `writeSegd` refuses,
+  ## and `IOError` when the folder or the file cannot be written.
   var v = vib
   v.controllerSerial = serial
   checkOptions(s, v, true)
