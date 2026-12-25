@@ -54,9 +54,10 @@ proc checkBlockFields*(s: VibShot, opts: VibWriteOptions) =
         s,
         "the " & name & " " & $v & " does not fit the 32 bits of the shot block" & hint,
       )
-  # Of these, `checkOptions` itself refuses only a `.dat` file number below -1. The rest is
-  # refused here: for `shotBlock` always, for the other callers of `checkOptions` (the
-  # writers and `textCards`) with `vendorLayout`.
+  # Of these, `checkOptions` itself refuses a `.dat` file number below -1, and a name number
+  # too large for a SEG-Y record number when it serves as one. The rest is refused here:
+  # for `shotBlock` always, for the other callers of `checkOptions` (the writers and
+  # `textCards`) with `vendorLayout`.
   for (name, v) in [
     ("name number", s.nameNumber),
     ("controller serial", opts.controllerSerial),
