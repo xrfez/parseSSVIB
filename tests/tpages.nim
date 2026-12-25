@@ -3,6 +3,7 @@
 ## - README.md grows past `ReadmeLines` or does not lead to docs/index.md;
 ## - docs/api.md is not what `nim apidoc` writes, or its section `parseSSVIB/toseg` lacks a name that
 ##   toseg.nim passes on or has one that no caller sees;
+## - docs/api.md names a `docs/...md` file in its text that is not there;
 ## - `nim apidoc` gets the names of a small project made here wrong;
 ## - an example does not compile and run, raises an error (also one it catches itself), shows
 ##   nothing of what it prints, or prints other lines than the page shows.
@@ -33,6 +34,8 @@
 ## module beside it, showing what an `except` leaves out, keeping the compiler's notes on effects,
 ## or leaving the compiler's NaN as it is. In README.md's example, `doAssert shot.len < 0` inside
 ## the loop fails it, as does a misspelled vendor map field in the guide's read-back example.
+## With `docs/limits.md` renamed in the doc comment of `toseg`'s `writeSegy` and `nim apidoc` run,
+## `checkPaths` fails, and with the page's name back in, it passes.
 
 import std/[os, osproc, sequtils, sets, strutils, tables]
 from std/unicode import Rune, `$`, `==`, isAlpha, runes, size, toLower
@@ -180,6 +183,25 @@ proc kept*() = ## Kept.
   doAssert "raises" notin api.toLowerAscii and "{." notin api,
     "nim apidoc shows the compiler's notes on effects:\n" & api
   doAssert "value*: float = NaN" in api, "nim apidoc garbles a default of NaN:\n" & api
+
+proc namedPages(api: string): seq[string] =
+  ## The `docs/...md` paths that `api` names in its text: each word that starts with "docs/",
+  ## with its folders, and a final "." left out.
+  var at = api.find("docs/")
+  while at >= 0:
+    var stop = at
+    while stop < api.len and (api[stop] in IdentChars or api[stop] in {'/', '.', '-'}):
+      inc stop
+    let path = api[at ..< stop].strip(trailing = true, chars = {'.'})
+    if path.endsWith(".md"):
+      result.add path
+    at = api.find("docs/", stop)
+
+proc checkPaths(root: string) =
+  ## Every `docs/...md` file that docs/api.md names in its text is a file that exists.
+  for path in readFile(root / "docs" / "api.md").namedPages:
+    doAssert fileExists(root / path),
+      "docs/api.md names " & path & ", which is not a file: a doc comment names it wrong"
 
 proc passedOn(source: string): seq[string] =
   ## The names in the `export` statement of `source`, which runs to the next empty line.
@@ -382,6 +404,7 @@ proc main*() =
   doAssert examples(root / "README.md").len > 0, "README.md has no example"
 
   checkTool()
+  checkPaths(root)
   checkApi(root)
   runExamples(root, pages)
 

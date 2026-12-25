@@ -63,6 +63,13 @@ holds the byte where the problem is, or -1.
 | the record number ... is above ... | SEG-D holds up to 16777215, SEG-Y up to 2147483647: give `record` |
 | is not -1 or between 0 and 4294967294, which the shot block holds | a number in that range, or `vendorLayout = false` |
 | the trigger time ... does not fit the shot block | check `shot.trigger`, or `vendorLayout = false` |
+| no trace is chosen: channels, cycle values and ground forces are empty | choose at least one of `channels`, `cycleValues` or `groundForce` |
+| the shot holds no samples | give a shot that has frames |
+| the sample interval ... us is above 65535.0, the most a SEG-Y interval field holds | check `sampleIntervalUs` (500 us in every file seen); neither SEG-Y nor SEG-D is written above 65535 us, though the message names SEG-Y only |
+| the record number ... is negative | give `record` 0 or more, or -1 for the number of the file name |
+| the external converter's traces are SEG-Y Rev 1 only: its trace codes 28 to 36 mean ... in Rev 2 | `revision` Rev 1 for `writeSegy`, or `externalConverter = false` |
+| the external converter's traces are SEG-Y Rev 1 only: its trace codes mean something else in SEG-D | write SEG-Y Rev 1 instead of SEG-D, or `externalConverter = false` |
+| the converter's cut of ... frames is not between 0 and the shot's ... frames | give `converterCut`, a frame from 0 to the shot's last frame: its default -1 is refused |
 | cannot be written as SEG-Y (or SEG-D): ... | parseSEG refused it; the rest is its reason |
 
 ## Common mistakes
