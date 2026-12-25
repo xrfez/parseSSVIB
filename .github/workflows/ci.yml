@@ -88,15 +88,16 @@ jobs:
 
       - name: Install nph, the formatter tests/tformat.nim checks with
         run: |
-          # A short outage of the server passes; after five minutes no new try starts.
+          # A short outage of the server passes; after about five minutes no new try starts.
           curl -fsSL --retry 10 --retry-delay 30 --retry-max-time 300 --retry-all-errors \
             -o "$RUNNER_TEMP/nph.tar.gz" https://github.com/arnetheduck/nph/releases/download/v0.7.0/nph-linux_x64.tar.gz
           echo "1a01337e704e18471cf5d584547ff82ce92cb54df1e44b25c5027c73cc67479f  $RUNNER_TEMP/nph.tar.gz" | sha256sum --check --strict -
           mkdir -p "$HOME/.local/bin" && tar -xzf "$RUNNER_TEMP/nph.tar.gz" -C "$HOME/.local/bin" nph
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
+      # Not `nim test`: that tries a failing file again and exits 0 when it then passes.
       - name: Run the tests (debug)
-        run: nim test
+        run: nim c -r --hints:off --warnings:off tests/tester.nim --once
 
       - name: Run the tests (release and danger)
         run: nim testRelease
@@ -165,8 +166,9 @@ jobs:
           done
           exit 1
 
+      # Not `nim test`: that tries a failing file again and exits 0 when it then passes.
       - name: Run the tests (debug)
-        run: nim test
+        run: nim c -r --hints:off --warnings:off tests/tester.nim --once
 
       - name: Run the tests (release and danger)
         run: nim testRelease

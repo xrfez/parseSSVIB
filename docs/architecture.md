@@ -60,7 +60,13 @@ cannot take the same name.
 
 The tests write their `.vib` files themselves, with `tests/vibsynth.nim` and made-up numbers: the
 library reads this format and does not write it. Each `tests/t*.nim` is a program of its own, and
-its header says what was broken to see it fail. The guards:
+its header says what was broken to see it fail.
+
+`tests/tester.nim` compiles and runs them all or those named, several at a time, each with a
+temporary folder of its own. It tries a file that fails once more and reports it as FLAKY when it
+then passes, which only `--once`, as CI's debug run has it, counts as a failure.
+
+The guards:
 
 | Test | What it holds |
 |---|---|
@@ -73,8 +79,14 @@ its header says what was broken to see it fail. The guards:
 | `tpages.nim` | the README and the pages of `docs/`: links, whole examples that compile and run, and `api.md` as `nim apidoc` writes it |
 | `tdeps.nim` | `tools/deps.nim` finds a lock that does not match the requirements |
 | `tcontainer.nim` | `contrib/devcontainer` keeps up with CI, and the README links to it |
+| `tfuzzreplay.nim` | the fuzz target compiles and runs on its synthetic inputs |
+| `ttester.nim` | what one run of the test runner does: verdicts, options, temporary folders, logs |
+| `ttesterpairs.nim` | runs of it side by side, in one checkout or two, keep out of each other's files |
+| `ttesterprocs.nim` | how it starts, stops and kills processes (not on Windows) |
+| `ttasks.nim` | `nim test`, `nim testRelease` and `nim asan` pass names, options and exit codes on |
 
 `tests/fuzz/fuzzparse.nim` is a libFuzzer target for `parseVib`; its header says how to build it.
+`tests/tfuzzreplay.nim` runs it without libFuzzer.
 
 ## Dependencies
 

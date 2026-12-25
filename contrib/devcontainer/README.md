@@ -33,11 +33,14 @@ every system: what runs only on Windows is tested by CI.
 
 ## Inside the container
 
-    nim test                    # the test suite
-    nim testRelease             # the same in -d:release and -d:danger
-    nim c -r tests/tdecode.nim  # one test file
+    nim test                    # the test suite, several files at a time
+    nim test tdecode            # one test file, or several names
+    nim testRelease             # the same in -d:release and -d:danger; takes names too
+    nim asan                    # the same under AddressSanitizer (clang); takes names too
     nim bench                   # decoder speed on synthetic files
     nim fmt                     # format every file (x86-64 only)
     nim docs                    # the HTML documentation
+
+Options come only after a name (`nim test tdecode --once`); the header of `tests/tester.nim` lists them.
 
 The header of `tests/fuzz/fuzzparse.nim` says how to build the libFuzzer target with clang.
