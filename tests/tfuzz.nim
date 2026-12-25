@@ -13,7 +13,7 @@ import vibsynth
 
 var reused: VibShot ## one shot decodes every input, as a caller that keeps one does
 
-proc tryParse(d: openArray[byte]; allow: bool): bool =
+proc tryParse(d: openArray[byte], allow: bool): bool =
   ## True when `d` decoded; false when `VibFormatError` refused it. Anything else
   ## escapes and fails the test. The reused shot and the info agree with a new decode.
   try:

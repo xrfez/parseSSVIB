@@ -15,11 +15,15 @@ proc main() =
     let name = f.extractFilename
     if name != "tester.nim":
       echo "Running: ", name
-      let exe = getTempDir() / ("ssvib-" & name.changeFileExt("") & "-" &
-        $getCurrentProcessId())
-      let cmd = quoteShell(getCurrentCompilerExe()) & " c -r --hints:off --warnings:off" &
-        flags & " --nimcache:" & quoteShell(getTempDir() / "ssvib-nimcache-" &
-        name.changeFileExt("")) & " -o:" & quoteShell(exe) & " " & quoteShell(f)
+      let exe =
+        getTempDir() / (
+          "ssvib-" & name.changeFileExt("") & "-" & $getCurrentProcessId()
+        )
+      let cmd =
+        quoteShell(getCurrentCompilerExe()) & " c -r --hints:off --warnings:off" & flags &
+        " --nimcache:" &
+        quoteShell(getTempDir() / "ssvib-nimcache-" & name.changeFileExt("")) & " -o:" &
+        quoteShell(exe) & " " & quoteShell(f)
       let code = execShellCmd(cmd)
       removeFile(exe)
       if code != 0:
@@ -28,10 +32,11 @@ proc main() =
   # standalone replayer and run it on a few synthetic inputs
   let fuzzExe = getTempDir() / ("ssvib-fuzzparse-" & $getCurrentProcessId())
   echo "Running: fuzz/fuzzparse.nim (standalone)"
-  let fuzzCmd = quoteShell(getCurrentCompilerExe()) & " c -r --hints:off --warnings:off" &
-    flags & " -d:fuzzStandalone --panics:on --nimcache:" & quoteShell(getTempDir() /
-    "ssvib-nimcache-fuzzparse") & " -o:" & quoteShell(fuzzExe) & " " &
-    quoteShell(dir / "fuzz" / "fuzzparse.nim")
+  let fuzzCmd =
+    quoteShell(getCurrentCompilerExe()) & " c -r --hints:off --warnings:off" & flags &
+    " -d:fuzzStandalone --panics:on --nimcache:" &
+    quoteShell(getTempDir() / "ssvib-nimcache-fuzzparse") & " -o:" & quoteShell(fuzzExe) &
+    " " & quoteShell(dir / "fuzz" / "fuzzparse.nim")
   if execShellCmd(fuzzCmd) != 0:
     failed.add "fuzz/fuzzparse.nim"
   removeFile(fuzzExe)

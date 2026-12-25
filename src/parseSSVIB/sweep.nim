@@ -16,13 +16,13 @@ import std/math
 import ./types
 
 const
-  MinCrossings* = 200       ## a reference with fewer zero crossings gives no estimate
+  MinCrossings* = 200 ## a reference with fewer zero crossings gives no estimate
   MaxResidualCycles* = 0.05 ## a larger phase residual of any crossing gives none
-  TailFrames* = 40          ## `endsInSweep` looks at this many last frames
-  MinIntervalUs* = 0.01     ## a smaller interval gives no fit
+  TailFrames* = 40 ## `endsInSweep` looks at this many last frames
+  MinIntervalUs* = 0.01 ## a smaller interval gives no fit
   NewtonSteps = 60
 
-template eachCrossing(x: openArray[int16]; z, body: untyped) =
+template eachCrossing(x: openArray[int16], z, body: untyped) =
   ## Runs `body` for every zero crossing of `x` with `z` the crossing's position in
   ## frames: a sign change between two frames, linearly interpolated; a zero sample
   ## counts as non-negative. The jump from the zero run before the trigger to a
@@ -32,12 +32,15 @@ template eachCrossing(x: openArray[int16]; z, body: untyped) =
   for i in 1 ..< x.len:
     let a = int(x[i - 1])
     let b = int(x[i])
-    if a > 0: started = true
+    if a > 0:
+      started = true
     if (a < 0) != (b < 0) and (started or a < 0):
       let z = float64(i - 1) + float64(a) / float64(a - b)
       body
 
-func solve3(m: array[3, array[3, float64]]; inv: var array[3, array[3, float64]]): bool =
+func solve3(
+    m: array[3, array[3, float64]], inv: var array[3, array[3, float64]]
+): bool =
   ## The inverse of the symmetric 3 x 3 matrix `m`; false when it is singular.
   let c00 = m[1][1] * m[2][2] - m[1][2] * m[2][1]
   let c01 = m[1][2] * m[2][0] - m[1][0] * m[2][2]
@@ -55,7 +58,7 @@ func solve3(m: array[3, array[3, float64]]; inv: var array[3, array[3, float64]]
     inv[2][1] = (m[0][1] * m[2][0] - m[0][0] * m[2][1]) / det
     inv[2][2] = (m[0][0] * m[1][1] - m[0][1] * m[1][0]) / det
 
-func fitSweep*(reference: openArray[int16]; intervalUs = 500.0): VibSweep =
+func fitSweep*(reference: openArray[int16], intervalUs = 500.0): VibSweep =
   ## Fits a linear sweep to the zero crossings of `reference` (any 16-bit channel
   ## that holds the sweep; the interval of its frames is `intervalUs`). With `K`
   ## crossings the phase of crossing `k` is set to `k / 2` cycles and a quadratic in
@@ -83,7 +86,8 @@ func fitSweep*(reference: openArray[int16]; intervalUs = 500.0): VibSweep =
   var first = 0.0
   var last = 0.0
   eachCrossing(reference, z):
-    if count == 0: first = z
+    if count == 0:
+      first = z
     last = z
     inc count
   result.crossings = count
@@ -102,7 +106,8 @@ func fitSweep*(reference: openArray[int16]; intervalUs = 500.0): VibSweep =
     var p = 1.0
     for j in 0 .. 4:
       s[j] += p
-      if j <= 2: t[j] += y * p
+      if j <= 2:
+        t[j] += y * p
       p *= u
   let m = [[s[0], s[1], s[2]], [s[1], s[2], s[3]], [s[2], s[3], s[4]]]
   var inv: array[3, array[3, float64]]
@@ -168,5 +173,6 @@ func endsInSweep*(reference: openArray[int16]): bool =
   for i in 0 ..< reference.len:
     let a = abs(int(reference[i]))
     peak = max(peak, a)
-    if i >= from0: tail = max(tail, a)
+    if i >= from0:
+      tail = max(tail, a)
   result = peak > 0 and 4 * tail > peak

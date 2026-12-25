@@ -26,13 +26,14 @@ type
     ## The two accelerometer sets. Both sets are measurements of the vibrator's
     ## motion through two acquisition paths; which path runs through the controller's
     ## electronics is not known.
-    vsA = "A" ## accelerometer set A: the set the controller's QC report follows (probable)
+    vsA = "A"
+      ## accelerometer set A: the set the controller's QC report follows (probable)
     vsB = "B" ## accelerometer set B: the set the `.dat` file records
 
   VibKind* = enum
-    vkNotVib    ## not "VIB", or shorter than 4 bytes
+    vkNotVib ## not "VIB", or shorter than 4 bytes
     vkSignature ## byte 3 is 11: the record this library decodes
-    vkOther     ## "VIB" with another byte 3 (6 is known): a different file, not decoded
+    vkOther ## "VIB" with another byte 3 (6 is known): a different file, not decoded
 
   VibFormatError* = object of CatchableError
     ## Not a `.vib` signature record, or bytes that break the format. The message is
@@ -53,14 +54,15 @@ type
 
   VibHeader* = object
     ## The header's numbers as stored: `float32`, not checked (NaN stays NaN).
-    channelsPerFrame*: int          ## byte 3: 11
-    valveCal*, massCal*: float32    ## LVDT calibrations, bytes 4 to 11
+    channelsPerFrame*: int ## byte 3: 11
+    valveCal*, massCal*: float32 ## LVDT calibrations, bytes 4 to 11
     unknown12*, unknown16*: float32 ## bytes 12 to 19: meaning unknown
-    holdDownLb*: float32            ## bytes 20 to 23: the hold-down weight, pounds
+    holdDownLb*: float32 ## bytes 20 to 23: the hold-down weight, pounds
     sensitivity1*, sensitivity2*: float32
       ## bytes 24 to 31: the accelerometer sensitivity, twice; which sensor each
       ## belongs to is unknown (equal in every file seen)
-    baseplateLb*, massLb*: float32 ## bytes 32 to 39: the baseplate and reaction-mass weights
+    baseplateLb*, massLb*: float32
+      ## bytes 32 to 39: the baseplate and reaction-mass weights
     raw*: array[47, byte] ## the 47 header bytes
 
   VibSweep* = object
@@ -79,28 +81,27 @@ type
     crossings*: int ## zero crossings found in the reference
 
   VibTriggerSource* = enum
-    tsNone      ## no trigger frame
+    tsNone ## no trigger frame
     tsEstimated ## from the reference (the sweep fit)
-    tsGiven     ## set by the caller (`setTrigger`)
+    tsGiven ## set by the caller (`setTrigger`)
 
   VibInfo* = object of RootObj
     ## Everything but the samples: what a file list shows (`readVibInfo`).
     header*: VibHeader
-    start*: VibTime         ## the second the recording began (not the trigger)
-    frames*: int            ## whole frames present
-    tailBytes*: int         ## bytes after the last whole frame (0 in every file seen)
-    complete*: bool         ## `tailBytes` is 0
-    incompleteWhy*: string  ## plain words when not `complete`
+    start*: VibTime ## the second the recording began (not the trigger)
+    frames*: int ## whole frames present
+    tailBytes*: int ## bytes after the last whole frame (0 in every file seen)
+    complete*: bool ## `tailBytes` is 0
+    incompleteWhy*: string ## plain words when not `complete`
     sampleIntervalUs*: float64 = 500
       ## The interval of the frames. The file does not state it: this is what the
       ## caller said (500 by default).
     nameNumber*: int64 = -1 ## the digits of a `NNNN.VIB` file name (path readers only)
 
-  VibShot* = object of VibInfo
-    ## One decoded `.vib` file: its `VibInfo` and the samples.
-    data*: array[VibChannel, seq[int16]]       ## equal lengths, raw counts as recorded
+  VibShot* = object of VibInfo ## One decoded `.vib` file: its `VibInfo` and the samples.
+    data*: array[VibChannel, seq[int16]] ## equal lengths, raw counts as recorded
     cycle*: array[VibCycleValue, seq[float32]] ## as stored
-    sweep*: VibSweep                           ## the fit of the reference (invalid when not run)
+    sweep*: VibSweep ## the fit of the reference (invalid when not run)
     triggerFrame*: float64 = NaN
       ## The trigger as a fractional frame: the sweep fit's estimate
       ## (`triggerSource` `tsEstimated`, its uncertainty in `triggerSigmaFrames`) or
@@ -117,7 +118,8 @@ type
     ## `ValueError`.
     accMvPerCount*: float64 = NaN ## `g = counts * this / sensitivity`
     torquePctPerCount*: float64 = NaN ## torque-motor current, percent per count
-    lvdtFactor*: float64 = NaN ## valve and mass displacement: `% = counts * this / calibration`
+    lvdtFactor*: float64 = NaN
+      ## valve and mass displacement: `% = counts * this / calibration`
     drivePerCount*: float64 = NaN ## the drive output, per count (its unit is unknown)
 
 const

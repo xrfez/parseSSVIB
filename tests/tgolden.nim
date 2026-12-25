@@ -54,16 +54,19 @@ proc firstRelease(data: string): string =
   let blank = ebcdic(" ")[0]
   doAssert data[at + now.len ..< cardEnd].allCharsInSet({blank}),
     "text after '" & plain & "' on its card"
-  let card = ebcdic("written by parseSSVIB " & FirstRelease).alignLeft(cardEnd - at, blank)
+  let card =
+    ebcdic("written by parseSSVIB " & FirstRelease).alignLeft(cardEnd - at, blank)
   result = data[0 ..< at] & card & data[cardEnd .. ^1]
 
-type Case = tuple[name: string; vib: VibWriteOptions; segd: bool; major: uint8]
+type Case = tuple[name: string, vib: VibWriteOptions, segd: bool, major: uint8]
 
 proc shots(): seq[VibShot] =
   result = @[]
-  for syn in [SynthVib(preTrigger: 40.25, afterTrigger: 260, taperFrames: 20),
-      SynthVib(preTrigger: 600.37, afterTrigger: 700, startHz: 8.0, rateHzPerS: 12.0),
-      SynthVib(preTrigger: 12.5, afterTrigger: 90, tailBytes: 0, amplitude: 9000)]:
+  for syn in [
+    SynthVib(preTrigger: 40.25, afterTrigger: 260, taperFrames: 20),
+    SynthVib(preTrigger: 600.37, afterTrigger: 700, startHz: 8.0, rateHzPerS: 12.0),
+    SynthVib(preTrigger: 12.5, afterTrigger: 90, tailBytes: 0, amplitude: 9000),
+  ]:
     var s = parseVib(synthVib(syn))
     s.triggerFrame = syn.preTrigger
     s.triggerSource = tsGiven
@@ -74,14 +77,32 @@ proc cases(): seq[Case] =
   for (segd, major) in [(false, 2'u8), (false, 1'u8), (true, 2'u8)]:
     let kind = (if segd: "segd" else: "segy" & $major)
     result.add (kind & " default", VibWriteOptions(), segd, major)
-    result.add (kind & " cycle+both", VibWriteOptions(cycleValues: true,
-      groundForce: {vsA, vsB}), segd, major)
-    result.add (kind & " primaryA", VibWriteOptions(primary: vsA, groundForce: {vsA, vsB}),
-      segd, major)
-    result.add (kind & " subset", VibWriteOptions(channels: {vcReference, vcMassB,
-      vcBaseplateB, vcDrive}, groundForce: {}), segd, major)
-    result.add (kind & " record axis", VibWriteOptions(timeAxis: vaRecord, removeMean: true),
-      segd, major)
+    result.add (
+      kind & " cycle+both",
+      VibWriteOptions(cycleValues: true, groundForce: {vsA, vsB}),
+      segd,
+      major,
+    )
+    result.add (
+      kind & " primaryA",
+      VibWriteOptions(primary: vsA, groundForce: {vsA, vsB}),
+      segd,
+      major,
+    )
+    result.add (
+      kind & " subset",
+      VibWriteOptions(
+        channels: {vcReference, vcMassB, vcBaseplateB, vcDrive}, groundForce: {}
+      ),
+      segd,
+      major,
+    )
+    result.add (
+      kind & " record axis",
+      VibWriteOptions(timeAxis: vaRecord, removeMean: true),
+      segd,
+      major,
+    )
 
 const golden = [
   ("segy2 default shot 0", 23640, 6813297215970912801'u64),
@@ -128,12 +149,14 @@ const golden = [
   ("segd cycle+both shot 2", 6864, 2860394294259933153'u64),
   ("segd primaryA shot 2", 5936, 14944023906315106095'u64),
   ("segd subset shot 2", 2400, 7965178444632158983'u64),
-  ("segd record axis shot 2", 5472, 7071416166422567713'u64)]
+  ("segd record axis shot 2", 5472, 7071416166422567713'u64),
+]
 
 proc main*() =
   let dir = getTempDir() / ("ssvib-tgolden-" & $getCurrentProcessId())
   createDir(dir)
-  defer: removeDir(dir)
+  defer:
+    removeDir(dir)
   var rows: seq[(string, int, uint64)] = @[]
   var k = 0
   for si, s in shots():
@@ -144,9 +167,14 @@ proc main*() =
       if c.segd:
         s.writeSegd(p, vib)
       else:
-        s.writeSegy(p, SegyOutputOptions(revision: SegyRevision(major: c.major, minor: 0)),
-          vib)
-      let data = if c.segd: readFile(p) else: firstRelease(readFile(p))
+        s.writeSegy(
+          p, SegyOutputOptions(revision: SegyRevision(major: c.major, minor: 0)), vib
+        )
+      let data =
+        if c.segd:
+          readFile(p)
+        else:
+          firstRelease(readFile(p))
       rows.add (c.name & " shot " & $si, data.len, fnv(data))
   when defined(printGolden):
     for r in rows:
