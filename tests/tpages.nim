@@ -4,8 +4,8 @@
 ## - docs/api.md is not what `nim apidoc` writes, or its section `parseSSVIB/toseg` lacks a name that
 ##   toseg.nim passes on or has one that no caller sees;
 ## - `nim apidoc` gets the names of a small project made here wrong;
-## - an example does not compile and run, raises an error (also one it catches itself), or prints
-##   other lines than the page shows.
+## - an example does not compile and run, raises an error (also one it catches itself), shows
+##   nothing of what it prints, or prints other lines than the page shows.
 ##
 ## On Windows one check is skipped: that docs/api.md equals what the tool writes there. The page is
 ## written on Linux, and whether the compiler on Windows words it the same is untried.
@@ -19,18 +19,20 @@
 ##
 ## A "```text" block is what the example before it prints: its lines must come out, together and in
 ## that order; decimals beyond the sixth are not compared, the last digits of a fit may differ
-## between machines. A page shows the lines of the first file only, so the program also prints every
-## error raised (`globalRaiseHook`), and there must be none: that holds for both files and for an
-## example that catches the error. A plain `ValueError` is not printed: reading a vendor map raises
-## and catches it many times over.
+## between machines. Every whole example has such a block, or nothing says that it did its work.
+## Most pages show the lines of the first file, so the program also prints every error raised
+## (`globalRaiseHook`), and there must be none: that holds for both files and for an example that
+## catches the error. A plain `ValueError` is not printed: reading a vendor map raises and catches
+## it many times over.
 ##
 ## Seen to fail: with a link to a page and one to a heading that are not there; with a page nobody
 ## links to; with a doc comment changed after `nim apidoc`; with `VibShotMagic` cut from api.md, and
-## `TracePlan` added to it; with an example that does not compile, one that raises and one that calls
-## `quit(0)`; and with tools/apidoc.nim no longer following the names toseg.nim passes on, taking
-## them from any module beside it, showing what an `except` leaves out, keeping the compiler's
-## notes on effects, or leaving the compiler's NaN as it is. In README.md's example, `doAssert shot.len < 0` inside the
-## loop fails it, as does a misspelled vendor map field in the guide's read-back example.
+## `TracePlan` added to it; with an example that no "```text" block follows, and one with an empty
+## block; with an example that does not compile, one that raises and one that calls `quit(0)`; and
+## with tools/apidoc.nim no longer following the names toseg.nim passes on, taking them from any
+## module beside it, showing what an `except` leaves out, keeping the compiler's notes on effects,
+## or leaving the compiler's NaN as it is. In README.md's example, `doAssert shot.len < 0` inside
+## the loop fails it, as does a misspelled vendor map field in the guide's read-back example.
 
 import std/[os, osproc, sequtils, sets, strutils, tables]
 from std/unicode import Rune, `$`, `==`, isAlpha, runes, size, toLower
@@ -264,6 +266,9 @@ proc writeProgram(root, scratch: string, pages: seq[string]): seq[(string, Examp
       doAssert "isMainModule" notin ex.code,
         where & ", example " & $(k + 1) &
           ": leave `when isMainModule` out, its body would not be tried"
+      doAssert ex.shown.anyIt(it.strip.len > 0),
+        where & ", example " & $(k + 1) &
+          ": show what it prints in a \"```text\" block after it"
       # The compiler and a stack trace name the module, and it names the page.
       let name =
         where.multiReplace(("/", "_"), ("\\", "_"), ("-", "_"), (".", "_")) & "_example" &

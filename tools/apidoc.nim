@@ -159,7 +159,7 @@ proc apiText*(root: string): string =
   result =
     "# " & Main & ": the API\n\nEverything `import " & Main &
     "` gives you. Written by `nim apidoc` from the doc comments in `src/`: change those, not this page.\n" &
-    "`SegyOutputOptions`, `SeismicWriter`, `SegdChannelType`, `TraceKeys` and other names that are not on this page are parseSEG's.\n" &
+    "`SegyOutputOptions`, `SeismicWriter`, `SegdChannelType`, `TraceKeys` and other types that are not on this page are parseSEG's; `DefaultIntervalUs` is 500 us.\n" &
     "For tasks and examples start at [index.md](index.md).\n"
   # A symbol exported by its name alone comes from a module the main one imports itself, when one of
   # them has it: an internal module may use the same name.

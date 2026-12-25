@@ -16,6 +16,10 @@ for path in commandLineParams():
   echo "wrote ", path.extractFilename, " three times"
 ```
 
+```text
+wrote 0001.VIB three times
+```
+
 `writeSegy` and `writeSegd` **replace** a file that is there. The samples are 32-bit floats.
 `SegyOutputOptions` is parseSEG's: import parseSEG when you use it. `VibWriteOptions` is this
 library's and chooses the traces, the units and the time axis.
@@ -88,7 +92,13 @@ let options = VibWriteOptions(
 )
 
 for path in commandLineParams():
-  readVib(path).writeSegy(path.changeFileExt("forces.sgy"), vib = options)
+  let written = path.changeFileExt("forces.sgy")
+  readVib(path).writeSegy(written, vib = options)
+  echo written.extractFilename, ": record ", options.record
+```
+
+```text
+0001.forces.sgy: record 7001
 ```
 
 **Units.** Counts by default, and pound-counts for the ground force. `units = vuPhysical` with

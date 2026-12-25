@@ -1,7 +1,7 @@
 # parseSSVIB: the API
 
 Everything `import parseSSVIB` gives you. Written by `nim apidoc` from the doc comments in `src/`: change those, not this page.
-`SegyOutputOptions`, `SeismicWriter`, `SegdChannelType`, `TraceKeys` and other names that are not on this page are parseSEG's.
+`SegyOutputOptions`, `SeismicWriter`, `SegdChannelType`, `TraceKeys` and other types that are not on this page are parseSEG's; `DefaultIntervalUs` is 500 us.
 For tasks and examples start at [index.md](index.md).
 
 ## parseSSVIB/decode
