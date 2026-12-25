@@ -2,11 +2,13 @@
 ## CI. It fails when the Dockerfile's Nim or nph differs from ci.yml's, when CI installs a system
 ## package the Dockerfile lacks (a line of ci.yml that ends in `# container: not needed` is left out:
 ## a job the container does not do), or when a README no longer names what is there. CI's job
-## `container` proves that the image builds and that the suite passes in it.
+## `container` proves that the image builds and that the suite passes in it: the test wants its
+## `docker build` and a `docker exec` that runs `nim test`.
 ##
 ## Seen to fail: with contrib/devcontainer renamed; with another Nim in the Dockerfile, in ci.yml
 ## or left out of the folder's README; with another nph; with a package installed in ci.yml only;
-## with the link gone from README.md; with the `docker build` step gone from ci.yml.
+## with the link gone from README.md; with the `docker build` step gone from ci.yml; with the
+## `docker exec` line that runs `nim test` gone from it.
 
 import std/[os, strutils]
 
@@ -66,10 +68,12 @@ proc main() =
     "contrib/devcontainer/README.md does not name Nim " & nim
   doAssert "contrib/devcontainer/README.md" in page(root / "README.md"),
     "README.md does not link to contrib/devcontainer/README.md"
-  var built = false
+  var built, tested = false
   for line in ci.splitLines:
     let command = line.split('#')[0]
     built = built or "docker build" in command and "contrib/devcontainer" in command
+    tested = tested or "docker exec" in command and "nim test" in command
   doAssert built, "no job of ci.yml runs `docker build` on contrib/devcontainer"
+  doAssert tested, "no job of ci.yml runs `nim test` through `docker exec`"
 
 main()

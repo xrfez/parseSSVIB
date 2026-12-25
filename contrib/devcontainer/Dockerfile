@@ -4,6 +4,9 @@
 FROM ubuntu:24.04
 
 ARG NIM_VERSION=2.4.4
+# The sha256 of nim-lang.org's archive for each architecture: change both with NIM_VERSION.
+ARG NIM_SHA256_X64=8b6b8f7c633d2dd90051dbf22ab3b7cbac24a59d33dcf9a6426dceac2ac4ecd2
+ARG NIM_SHA256_ARM64=b951de829180147c75f53cc253b0e10129a538d986de26d11096412612df879b
 ARG USERNAME=dev
 ARG USER_UID=1000
 ARG USER_GID=1000
@@ -16,8 +19,9 @@ RUN apt-get update -qq \
 
 # Nim from nim-lang.org's release archive (x86-64 or arm64).
 RUN arch=$(dpkg --print-architecture) \
- && case "$arch" in amd64) a=linux_x64 ;; arm64) a=linux_arm64 ;; *) echo "no Nim archive for $arch" >&2; exit 1 ;; esac \
+ && case "$arch" in amd64) a=linux_x64 sum=$NIM_SHA256_X64 ;; arm64) a=linux_arm64 sum=$NIM_SHA256_ARM64 ;; *) echo "no Nim archive for $arch" >&2; exit 1 ;; esac \
  && curl -fsSL -o /tmp/nim.tar.xz "https://nim-lang.org/download/nim-${NIM_VERSION}-${a}.tar.xz" \
+ && echo "${sum}  /tmp/nim.tar.xz" | sha256sum --check --strict - \
  && mkdir -p /opt/nim && tar -xJf /tmp/nim.tar.xz -C /opt/nim --strip-components=1 && rm /tmp/nim.tar.xz
 ENV PATH=/opt/nim/bin:$PATH
 

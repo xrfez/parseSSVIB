@@ -175,7 +175,7 @@ Dependencies are pinned in `atlas.lock`. Fill `deps/` with `atlas rep atlas.lock
 without Atlas with `nim depsSync`; `nim depsStatus` and `nim depsCheck` compare `deps/`,
 `nim.cfg` and the lock. `nim depsCheck` also wants every `requires`, the locked packages'
 own included, in the lock, and every lock entry required (`tools/deps.nim` says how to leave
-out what is never built). An existing working copy of parseSEG can be linked as `deps/parseSEG`.
+out what is never built).
 To build and test in a container, with nothing but Docker or an editor that supports dev
 containers installed, see [contrib/devcontainer/README.md](contrib/devcontainer/README.md).
 

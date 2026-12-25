@@ -31,5 +31,5 @@ task depsStatus, "Show each locked dependency: locked vs checked-out commit":
 task depsSync, "Check out every dependency at its locked commit (no Atlas)":
   selfExec depsTool & "sync"
 
-task depsCheck, "Verify atlas.lock, nim.cfg and deps/ agree":
+task depsCheck, "Verify atlas.lock, nim.cfg, the nimble requires and deps/ agree":
   selfExec depsTool & "check"
