@@ -21,7 +21,7 @@ for path in commandLineParams():
 
 ```text
 0001.VIB  2001-02-03T04:05:06.000000Z  6601 frames
-0002.VIB  2001-02-03T04:05:06.000000Z  3601 frames
+0002.VIB  2001-02-03T04:05:18.000000Z  3601 frames
 ```
 
 `parseVibInfo(head, fileSize)` does the same for bytes you hold.

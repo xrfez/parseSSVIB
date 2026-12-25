@@ -18,7 +18,8 @@ How the code is laid out and why. Keep it true: change it in the same commit as 
 `traceplan` and `shotblock` are not for callers. `toseg` exports their public names one by one.
 
 Beside `src/`: `vendormaps/` describes the shot block to parseSEG, `bench/` measures the decoder,
-`tools/deps.nim` keeps the dependencies.
+`tools/deps.nim` keeps the dependencies, and `tools/apidoc.nim` writes `docs/api.md` from the doc
+comments (`nim apidoc`).
 
 ## Layers and import rules
 
@@ -69,6 +70,7 @@ its header says what was broken to see it fail. The guards:
 | `tvendor.nim` | the shot block's layout against the two maps in `vendormaps/` |
 | `tfuzz.nim` | hostile input raises nothing but `VibFormatError` |
 | `tformat.nim` | every Nim file is formatted as `nim fmt` leaves it |
+| `tpages.nim` | the README and the pages of `docs/`: links, whole examples that compile and run, and `api.md` as `nim apidoc` writes it |
 | `tdeps.nim` | `tools/deps.nim` finds a lock that does not match the requirements |
 | `tcontainer.nim` | `contrib/devcontainer` keeps up with CI, and the README links to it |
 

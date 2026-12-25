@@ -75,6 +75,7 @@ nim test            # every tests/t*.nim, one process each (debug)
 nim testRelease     # the same in -d:release and -d:danger
 nim bench           # decoder speed on synthetic files
 nim docs            # API docs into htmldocs/
+nim apidoc          # docs/api.md from the doc comments
 nim fmt             # format every Nim file with nph
 nim depsCheck       # do deps/, nim.cfg and atlas.lock agree?
 ```
