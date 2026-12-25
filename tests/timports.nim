@@ -13,14 +13,16 @@
 ## `tosegParts`, its import of parseSEG is refused; with the rule about who may import the
 ## parts left out, `decode.nim` gets away with `import ./traceplan`; with that rule
 ## naming the umbrella module only, `toseg.nim` may not import it; with the rule about
-## `toseg` widened to the parts, `traceplan.nim` gets away with `import ./toseg`.
+## `toseg` widened to the parts, `traceplan.nim` gets away with `import ./toseg`; with
+## `shotblock.nim` not among `tosegParts`, its import of `traceplan` is refused; with
+## `import ./shotblock` planted in `units.nim`, `packageImports` names it.
 
 import std/[os, osproc, strutils, sequtils]
 
 const
   srcDir = currentSourcePath().parentDir.parentDir / "src"
   segModule = "toseg.nim" ## the writers: imports parseSEG and its own parts
-  tosegParts = ["traceplan.nim"]
+  tosegParts = ["traceplan.nim", "shotblock.nim"]
     ## the modules `toseg` is made of: they may import parseSEG as well
   umbrella = "parseSSVIB.nim" ## the one module that may import `toseg`
 
@@ -147,15 +149,20 @@ proc main*() =
       "traceplan.nim",
       "import std/math\nimport parseSEG\nimport ./[decode, types, units]\n",
     ).len == 0
-    doAssert problems("toseg.nim", "import ./[decode, traceplan, types]\n").len == 0
+    doAssert problems(
+      "shotblock.nim", "import std/strutils\nimport ./[decode, traceplan, types]\n"
+    ).len == 0
+    doAssert problems("toseg.nim", "import ./[decode, shotblock, traceplan]\n").len == 0
     doAssert problems("parseSSVIB.nim", "import parseSSVIB/traceplan\n").len == 0
     for file in ["types.nim", "sweep.nim", "decode.nim", "units.nim"]:
       for planted in [
         "import ./traceplan", "import parseSSVIB/traceplan",
         "import ./[types, traceplan as tp]", "from ./traceplan import plan",
+        "import ./shotblock", "from ./shotblock import buildBlock",
       ]:
         doAssert problems(file, planted & "\n").len == 1, file & ": " & planted
     doAssert problems("traceplan.nim", "import ./toseg\n").len == 1
+    doAssert problems("shotblock.nim", "import ./toseg\n").len == 1
     # the umbrella module is imported by none of them
     doAssert problems("decode.nim", "import parseSSVIB\n").len == 1
     doAssert problems("decode.nim", "include ../parseSSVIB\n").len == 1
