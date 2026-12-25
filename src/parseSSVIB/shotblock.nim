@@ -73,7 +73,7 @@ proc checkBlockFields*(s: VibShot, opts: VibWriteOptions) =
         t.hour notin 0 .. 255 or t.minute notin 0 .. 255 or t.second notin 0 .. 255 or
         t.nanosecond notin 0 .. 999_999_999:
       fail(s, "the trigger time " & $t & " does not fit the shot block" & hint)
-  # The plan has 10 traces, or 13 with a converter, so no caller reaches this line today.
+  # The plan has at most 13 traces, so no caller reaches this line today.
   if plan(s, opts, false).len > MaxTableTraces:
     fail(s, "the shot block's trace table holds " & $MaxTableTraces & " traces" & hint)
 
