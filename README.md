@@ -172,6 +172,8 @@ an option a writer cannot take, in plain words.
 Dependencies are pinned in `atlas.lock`. Fill `deps/` with `atlas rep atlas.lock`, or
 without Atlas with `nim depsSync`; `nim depsStatus` and `nim depsCheck` compare `deps/`,
 `nim.cfg` and the lock. An existing working copy of parseSEG can be linked as `deps/parseSEG`.
+To build and test in a container, with nothing but Docker or an editor that supports dev
+containers installed, see [contrib/devcontainer/README.md](contrib/devcontainer/README.md).
 
 ```sh
 nim test            # every tests/t*.nim, one process each (debug)
