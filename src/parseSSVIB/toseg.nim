@@ -451,9 +451,9 @@ proc writeSegd*(s: VibShot, path: string, vib = VibWriteOptions()) =
   ## Writes `s` as a SEG-D Rev 3 file at `path`, replacing a file there: one record,
   ## a channel set per channel type, 32-bit float samples. The recording time is the time
   ## of t = 0 when the trigger time is known and the shot has a trigger frame, else the
-  ## second the recording began. No free text: an incomplete recording is not flagged in the
-  ## file. Raises `VibWriteError`, and `IOError` with the writer's diagnostics when it
-  ## reports any.
+  ## second the recording began. No free text: only the shot block (`vendorLayout`) flags an
+  ## incomplete recording. Raises `VibWriteError`, and `IOError` with the writer's diagnostics
+  ## when it reports any.
   checkOptions(s, vib, true)
   var w: SeismicWriter
   translating(s, "SEG-D"):

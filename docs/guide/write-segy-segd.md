@@ -157,14 +157,17 @@ second the recording began, which is the time of no sample.
 
 | Trigger time (`setTrigger`) | Trigger frame | `timeAxis` | t = 0 is | Date and time in the headers | Is that the time of t = 0? | File name has | Shot block | SEG-Y text header |
 |---|---|---|---|---|---|---|---|---|
-| not given | estimated or given | `vaTrigger` (the default) | the trigger | the second the recording began | no: the trigger is 0.30 to 1.41 s later in the files seen | the start second | the start second; trigger time "no" | "t = 0 is the trigger: sample 0 is before it", "date/time is the second the recording began, not the trigger" |
+| not given | estimated | `vaTrigger` (the default) | the trigger | the second the recording began | no: the trigger is 0.30 to 1.41 s later in the files seen | the start second | the start second; trigger time "no" | "t = 0 is the trigger: sample 0 is before it", "date/time is the second the recording began, not the trigger" |
 | not given | any, or none | `vaRecord`, or no frame | the first frame | the second the recording began | no: the first frame is 0.016 to 1.005 s later in the files seen | the start second | the start second; trigger time "no" | "t = 0 is the first frame", the same date/time line |
 | given | estimated or given | `vaTrigger` | the trigger | the trigger time | yes (Rev 1 and Rev 0: its whole second) | the trigger time, 9 decimals | the trigger time, twice | "date/time is the trigger time, given by the caller (from the .dat file)" |
 | given | estimated or given | `vaRecord` | the first frame | the trigger time minus the pre-trigger | yes (Rev 1 and Rev 0: its whole second) | the trigger time, so later than the headers by the pre-trigger | that time, and the trigger time | "date/time is the trigger time minus the trigger frame, given by the caller (from the .dat file)" |
 | given | none | either | the first frame | the second the recording began | no | the trigger time, 9 decimals | the start second, and the trigger time | "no trigger frame: t = 0 is the first frame", "date/time is the second the recording began, not the trigger" |
 
 SEG-D has no text header and a text header of your own replaces these lines: there only the shot
-block says which row a file is.
+block says which row a file is, when the file has one (`vendorLayout`, never Rev 0). Otherwise
+nothing in the file says it. The [vendor maps](../../vendormaps/README.md) name the headers' date
+and time `timeZeroSeconds` and `timeZeroNanosecond`; they are the time of t = 0 in rows 3 and 4
+only.
 
 ## SEG-Y Rev 0
 

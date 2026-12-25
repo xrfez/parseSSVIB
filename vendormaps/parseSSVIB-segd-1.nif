@@ -1,9 +1,9 @@
 (.nif27)
 ; Vendor map for SEG-D Rev 3 files written by parseSSVIB from a vibrator controller's .vib
-; signature record. SOURCE: parseSSVIB's own layout (its README and spec). Each shot (record)
-; has the same 1280-byte shot block as its external header (40 blocks of 32 bytes): the
-; decoded fields, the options the traces were written with, the trace table and the file's
-; 47-byte header verbatim.
+; signature record. SOURCE: parseSSVIB's own layout (docs/guide/write-segy-segd.md, "The
+; shot block"). Each shot (record) has the same 1280-byte shot block as its external header
+; (40 blocks of 32 bytes): the decoded fields, the options the traces were written with, the
+; trace table and the file's 47-byte header verbatim.
 ; RECOGNITION: block 1 of the external header starts with the bytes "SSVIBSHT".
 ; The block is big-endian, as SEG-D is; the .vib header inside it is the file's own bytes,
 ; little-endian. Samples and the computed ground forces are as recorded.

@@ -54,9 +54,10 @@ type
     primary*: VibSet = vsB ## the set that gets the standard codes 19, 18 and 20
     timeAxis*: VibTimeAxis = vaTrigger
     traceOrder*: VibTraceOrder = voFile
-      ## The order of the traces in the file. Trace codes, SEG-D channel numbers and
-      ## samples follow their column; only the SEG-Y trace number (the position) moves.
-      ## `externalConverter` has its own order and ignores this.
+      ## The order of the traces in the file. Trace codes and samples follow their
+      ## column; the SEG-Y trace number and the SEG-D channel number are both the
+      ## position in the order written. `externalConverter` has its own order and
+      ## ignores this.
     removeMean*: bool = false ## subtract each written column's mean (before scaling)
     record*: int64 = -1 ## the record number: -1 is the file name's number, else 1
     controllerSerial*: int64 = -1
