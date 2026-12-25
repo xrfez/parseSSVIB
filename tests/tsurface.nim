@@ -3,7 +3,8 @@
 ## one is there, with its overloads, enum values, fields and defaults; the helpers that
 ## choose and scale the traces are not.
 ##
-## Seen to fail: with `recordOf` exported from `toseg.nim`, `helpersHidden` names it; with
+## Seen to fail: with `recordOf` exported from `toseg.nim`, `helpersHidden` names it, and
+## with `traceplan` exported whole in place of the list of names it does so too; with
 ## `segyGroundForceCode` no longer exported, `namesPublic` names it.
 
 import parseSSVIB
