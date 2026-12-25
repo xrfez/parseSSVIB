@@ -5,6 +5,11 @@
 ## The SEG-D rows were taken again with parseSEG 0.28.0, which leaves out a 32-byte Timestamp
 ## block for each trace; the SEG-Y rows are still those of the first release.
 ##
+## The text header names the package's version, which is not the first release's: before
+## a SEG-Y file is hashed, its version card is put back to the first release's text
+## (0.1.0), so the table needs no new hashes at a release. Seen to fail: with that step
+## left out, the SEG-Y rows differ.
+##
 ## Seen to fail: with the order of the default plan changed (cycle values before the
 ## channels), the hashes differ.
 ##
@@ -15,10 +20,37 @@ import parseSEG
 import parseSSVIB
 import vibsynth
 
+const
+  NimbleText = staticRead(currentSourcePath().parentDir.parentDir / "parseSSVIB.nimble")
+  FirstRelease = "0.1.0"
+
 proc fnv(data: string): uint64 =
   result = 14695981039346656037'u64
   for c in data:
     result = (result xor uint64(ord(c))) * 1099511628211'u64
+
+proc nimbleVersion(): string =
+  ## The version `parseSSVIB.nimble` names.
+  for line in NimbleText.splitLines:
+    if line.startsWith("version"):
+      return line.split('"')[1]
+  doAssert false, "no version in parseSSVIB.nimble"
+
+proc ebcdic(text: string): string =
+  ## `text` as the bytes of a SEG-Y textual header in EBCDIC, the writers' default.
+  for b in encodeText(text, teEbcdic):
+    result.add char(b)
+
+proc firstRelease(data: string): string =
+  ## `data`, a SEG-Y file, with its version card put back to the first release's text:
+  ## 0.1.0, the card padded with blanks to its length.
+  let now = ebcdic("written by parseSSVIB " & nimbleVersion())
+  let at = data.find(now)
+  doAssert at >= 0, "no version card '" & now & "' in the file"
+  let cardEnd = (at div 80 + 1) * 80
+  let card = ebcdic("written by parseSSVIB " & FirstRelease).alignLeft(cardEnd - at,
+    ebcdic(" ")[0])
+  result = data[0 ..< at] & card & data[cardEnd .. ^1]
 
 type Case = tuple[name: string; vib: VibWriteOptions; segd: bool; major: uint8]
 
@@ -109,7 +141,7 @@ proc main*() =
       else:
         s.writeSegy(p, SegyOutputOptions(revision: SegyRevision(major: c.major, minor: 0)),
           vib)
-      let data = readFile(p)
+      let data = if c.segd: readFile(p) else: firstRelease(readFile(p))
       rows.add (c.name & " shot " & $si, data.len, fnv(data))
   when defined(printGolden):
     for r in rows:

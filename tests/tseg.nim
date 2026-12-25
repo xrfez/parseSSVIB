@@ -49,6 +49,21 @@ proc flat(text: string): string =
     if line.len >= 4 and line[0] == 'C': parts.add line[4 .. ^1] else: parts.add line
   parts.join(" ").splitWhitespace.join(" ")
 
+const NimbleText = staticRead(currentSourcePath().parentDir.parentDir / "parseSSVIB.nimble")
+
+proc nimbleVersion(): string =
+  ## The version `parseSSVIB.nimble` names.
+  for line in NimbleText.splitLines:
+    if line.startsWith("version"):
+      return line.split('"')[1]
+  doAssert false, "no version in parseSSVIB.nimble"
+
+proc cardVersion(text: string): string =
+  ## The version the text header's card "written by parseSSVIB" names; "" without one.
+  for line in text.splitLines:
+    if "written by parseSSVIB" in line:
+      result = line.splitWhitespace[^1]
+
 proc bitsEqual(a, b: seq[float32]): bool =
   if a.len != b.len: return false
   for i in 0 ..< a.len:
@@ -332,6 +347,21 @@ proc main*() =
     doAssert "stopped recording" in f.textHeader
     f.close()
 
+  block textVersion:
+    ## The text header names the version of `parseSSVIB.nimble`, from `writeSegy` and
+    ## from `writeSegyTo`, which gives no text of its own either.
+    ## Seen to fail: with `PackageVersion` at "0.1.0", the two checks fail.
+    s.writeSegy(dir / "ver.sgy")
+    var f = openSeismic(dir / "ver.sgy")
+    let written = cardVersion(f.textHeader)
+    doAssert written == nimbleVersion(), written & " in the text header, " &
+      nimbleVersion() & " in the nimble file"
+    f.close()
+    let p = s.writeSegyTo(dir / "vto", 4321)
+    f = openSeismic(p)
+    doAssert cardVersion(f.textHeader) == nimbleVersion(), cardVersion(f.textHeader)
+    f.close()
+
   block scaleAndMean:
     let p = dir / "g.sgy"
     s.writeSegy(p, vib = VibWriteOptions(removeMean: true, cycleValues: true,
@@ -522,6 +552,21 @@ proc main*() =
     for cs in f.channelSets: t2.add cs.channelType
     doAssert t2 == @[0x98, 0x97, 0x95, 0x99, 0x9B, 0x9A, 0x93], $t2
     doAssert f.len == 13 and f.traceKeys(0).record == 99
+    f.close()
+    # a trigger time with a fraction: the default time axis starts at the trigger (789 ms
+    # past the second), and the first sample is 40.25 frames (20.125 ms) before it
+    var frac = s
+    frac.setTrigger(trig)
+    frac.writeSegd(dir / "frac.sgd")
+    f = openSeismic(dir / "frac.sgd", keys = true)
+    let zeroUs = int64(posixSeconds(trig)) * 1_000_000 + 789_000
+    for i in 0 ..< 10:
+      let k = f.traceKeys(i)
+      doAssert abs(k.time - float64(zeroUs) / 1e6) < 1e-6, $(k.time, zeroUs)
+      doAssert k.t0Ms == -20.125, $k.t0Ms
+      doAssert k.firstSampleUs == some(zeroUs - 20_125), $k.firstSampleUs
+      let tz = f.recordTimeZeroUs(i)
+      doAssert tz.isSome and tz.get == zeroUs, $(tz, zeroUs)
     f.close()
     refusal(s, ["SEG-D reference channel type is 0x70", "not 0x96 or 0x98"], true,
       VibWriteOptions(segdReference: sctOther))

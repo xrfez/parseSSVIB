@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The text header of a SEG-Y file names the package's version. It named 0.1.0 (the first release) in every file; it now names the version of parseSSVIB.nimble. Nothing else in the file changes.
+
 ## 0.1.2
 
 - Needs parseSEG 0.28.0. Its SEG-D writer leaves out a trace's Timestamp block when the record's time zero and the start delay already give the first sample's instant, so a SEG-D file is 32 bytes shorter for each trace. Read back, a trace's `time` is the shot's time zero (`timeOrigin` is `toRecordTimeZero`), `t0Ms` the start delay and `firstSampleUs` the first sample's instant. SEG-Y files are unchanged.
