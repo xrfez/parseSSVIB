@@ -19,6 +19,8 @@
 ## taking the trigger time for a shot without a trigger frame, `timeAxis` fails; with
 ## " minus the trigger frame" dropped from the text line of `textCards`, `timeAxis` fails.
 ## Also seen to fail: without `leakOptions`, `nim asan tseg` fails.
+## Without the shared Rev 0 refusal, `externalRefusals` fails with
+## "writeSegyTraces accepted converter traces in Rev 0".
 
 import std/[atomics, math, options, os, sequtils, strutils]
 import parseSEG
@@ -647,14 +649,37 @@ proc main*() =
 
   block externalRefusals:
     let o = VibWriteOptions(externalConverter: true, scale: made, converterCut: 3)
+    let zeroRev = SegyOutputOptions(revision: SegyRevision(major: 0, minor: 0))
+    const rev0Message =
+      "the external converter's traces are SEG-Y Rev 1 only, not Rev 0"
     refusal(s, ["SEG-Y Rev 1 only", "codes 28 to 36", "Rev 2"], vib = o)
       # the default Rev 2.1
-    refusal(
-      s,
-      ["Rev 1 only", "Rev 0"],
-      vib = o,
-      segy = SegyOutputOptions(revision: SegyRevision(major: 0, minor: 0)),
+
+    let path = dir / "external-rev0.sgy"
+    var rev0Writer = openSeismicWriter(path, zeroRev)
+    rev0Writer.writeSegyTraces(
+      s, VibWriteOptions(channels: {vcReference}, groundForce: {}), major = 0
     )
+    try:
+      rev0Writer.writeSegyTraces(s, o, major = 0)
+      doAssert false, "writeSegyTraces accepted converter traces in Rev 0"
+    except VibWriteError as e:
+      doAssert e.msg.endsWith(rev0Message), e.msg
+    finally:
+      doAssert rev0Writer.close().len == 0
+    var rev0File = openSeismic(path)
+    doAssert rev0File.len == 1, "refused append left traces in the Rev 0 file"
+    rev0File.close()
+
+    refusal(s, [rev0Message], vib = o, segy = zeroRev)
+    let folder = dir / "external-rev0-folder"
+    try:
+      discard s.writeSegyTo(folder, 42, zeroRev, o)
+      doAssert false, "writeSegyTo accepted converter traces in Rev 0"
+    except VibWriteError as e:
+      doAssert e.msg.endsWith(rev0Message), e.msg
+    doAssert not dirExists(folder), "refused writeSegyTo created an output folder"
+
     refusal(s, ["SEG-Y Rev 1 only", "SEG-D"], true, o)
     var w = openSeismicWriter(dir / "rv2.sgy", SegyOutputOptions())
     doAssertRaises(VibWriteError):

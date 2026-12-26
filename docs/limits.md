@@ -72,7 +72,7 @@ holds the byte where the problem is, or -1.
 | the record number ... is negative | give `record` 0 or more, or -1 for the number of the file name (1 when it has none) |
 | the external converter's traces are SEG-Y Rev 1 only: its trace codes 28 to 36 mean ... in Rev 2 | `revision` Rev 1 for `writeSegy`, or `externalConverter = false` |
 | the external converter's traces are SEG-Y Rev 1 only: its trace codes mean something else in SEG-D | write SEG-Y Rev 1 instead of SEG-D, or `externalConverter = false` |
-| the external converter's traces are SEG-Y Rev 1 only, not Rev 0 | `revision` Rev 1 for `writeSegy`, or `externalConverter = false` and `vendorLayout = false` |
+| the external converter's traces are SEG-Y Rev 1 only, not Rev 0 | use SEG-Y Rev 1, or set `externalConverter = false`. For `writeSegy` and `writeSegyTo` in Rev 0, also set `vendorLayout = false` |
 | the converter's cut of ... frames is not between 0 and the shot's ... frames | give `converterCut`, a frame from 0 to the shot's last frame: its default -1 is refused |
 | cannot be written as SEG-Y (or SEG-D): ... | parseSEG refused it; the rest is its reason |
 
