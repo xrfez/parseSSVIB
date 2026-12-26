@@ -189,6 +189,8 @@ proc checkOptions(s: VibShot, opts: VibWriteOptions, segd: bool, major = 1) =
         "the external converter's traces are SEG-Y Rev 1 only: its trace " &
           "codes 28 to 36 mean electric and magnetic field components in Rev 2",
       )
+    if major == 0:
+      fail(s, "the external converter's traces are SEG-Y Rev 1 only, not Rev 0")
     if opts.converterCut < 0 or opts.converterCut >= s.len:
       fail(
         s,
@@ -260,9 +262,9 @@ proc writeSegyTraces*(
   ## which a Rev 1 or Rev 0 writer has not got (it would refuse them). Without it the
   ## time goes in as seconds with a fraction, as far as the format and the writer
   ## keep one. `writeSegy` sets it from its options. Raises `VibWriteError` for a shot or
-  ## an option that cannot be written (docs/limits.md lists them), also for
-  ## `externalConverter` with `extHeader` (Rev 2), and `IOError` when a write to the file
-  ## fails.
+  ## an option that cannot be written (docs/limits.md lists them). `externalConverter`
+  ## requires Rev 1 with `extHeader = false` and is refused before any traces are appended.
+  ## Raises `IOError` when a write to the file fails.
   let rev =
     if extHeader:
       max(major, 2)
@@ -424,12 +426,6 @@ proc writeSegy*(
   ## `externalConverter` shot needs a Rev 1 `opts.revision`), and `IOError` when the file
   ## cannot be written, or with the writer's diagnostics when it reports any.
   checkOptions(s, vib, false, int(opts.revision.major))
-  if vib.externalConverter and opts.revision.major != 1:
-    fail(
-      s,
-      "the external converter's traces are SEG-Y Rev 1 only, not Rev " &
-        $opts.revision.major,
-    )
   if vib.vendorLayout and opts.revision.major < 1:
     fail(
       s,

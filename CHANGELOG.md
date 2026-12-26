@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `writeSegyTraces` refuses the external converter's traces in SEG-Y Rev 0 before appending any traces.
+
 ## 0.1.3
 
 - The text header of a SEG-Y file names the package's version. It named 0.1.0 (the first release) in every SEG-Y file written without a text of the caller's own; it now names the version of parseSSVIB.nimble. Nothing else in the file changes.
