@@ -151,7 +151,7 @@ func vibFileStem*(s: VibShot, serial: int64): string =
   ## time and `_vib`. The serial is not in the file: the caller says it (see
   ## `serialFromPath`, or the `.dat` file of the sweep). With the trigger time known
   ## (`setTrigger`) the stem has it to the nanosecond, as the name made for the `.dat`
-  ## file, plus `_vib`, so the two sort together and never collide:
+  ## file's name has it, plus `_vib`, so the two sort together and never collide:
   ## `0042_20010203T040506.789000000Z_vib`. Without it, the second the recording
   ## began: `0042_20010203T040506Z_vib`. Holds no character Windows forbids. Raises
   ## `ValueError` for a negative serial.
