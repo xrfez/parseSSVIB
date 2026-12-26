@@ -52,7 +52,7 @@ ISO 8601 with microseconds, `2001-02-03T04:05:06.789000Z`.
 func vibFileStem(s: VibShot; serial: int64): string
 ```
 
-A file name (without extension) for output made from `s`: the controller's serial, zero-padded to four digits (a serial above 9999 gives a wider stem), the time and `_vib`. The serial is not in the file: the caller says it (see `serialFromPath`, or the `.dat` file of the sweep). With the trigger time known (`setTrigger`) the stem has it to the nanosecond, as the name made for the `.dat` file, plus `_vib`, so the two sort together and never collide: `0042_20010203T040506.789000000Z_vib`. Without it, the second the recording began: `0042_20010203T040506Z_vib`. Holds no character Windows forbids. Raises `ValueError` for a negative serial.
+A file name (without extension) for output made from `s`: the controller's serial, zero-padded to four digits (a serial above 9999 gives a wider stem), the time and `_vib`. The serial is not in the file: the caller says it (see `serialFromPath`, or the `.dat` file of the sweep). With the trigger time known (`setTrigger`) the stem has it to the nanosecond, as the `.dat` file's name has it, plus `_vib`, so the two sort together and never collide: `0042_20010203T040506.789000000Z_vib`. Without it, the second the recording began: `0042_20010203T040506Z_vib`. Holds no character Windows forbids. Raises `ValueError` for a negative serial.
 
 ### `serialFromPath`
 
