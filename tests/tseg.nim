@@ -18,11 +18,20 @@
 ## taken out, `intervalBound`, `recordBound` and `cardLoop` fail; with `headerClock`
 ## taking the trigger time for a shot without a trigger frame, `timeAxis` fails; with
 ## " minus the trigger frame" dropped from the text line of `textCards`, `timeAxis` fails.
+## Also seen to fail: without `leakOptions`, `nim asan tseg` fails.
 
 import std/[atomics, math, options, os, sequtils, strutils]
 import parseSEG
 import parseSSVIB
 import vibsynth
+
+proc leakOptions(): cstring {.
+    exportc: "__lsan_default_options", cdecl, stackTrace: off
+.} =
+  ## Only the sanitizer of `nim asan` calls this, so early that a stack frame would crash it.
+  ## Its leak check is off for this file: of every thread of `racingWriters` that wrote a file,
+  ## Nim's runtime keeps a buffer and the UTC time zone.
+  "detect_leaks=0"
 
 proc tmpDir(): string =
   result = getTempDir() / ("ssvib-tseg-" & $getCurrentProcessId())
