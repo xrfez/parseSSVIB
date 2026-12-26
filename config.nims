@@ -2,7 +2,8 @@
 import std/[hashes, os, strutils]
 
 switch("outdir", "bin")
-switch("path", thisDir() / "src") # the package itself, also where nim.cfg has no path line
+switch("path", thisDir() / "src")
+  # the package itself, also where nim.cfg has no path line
 
 proc namesAfter(task: string): string =
   ## Everything after the word `task` on the command line: test names and options for the tester.
@@ -105,7 +106,8 @@ task asan, "Run the tests under AddressSanitizer (clang; names narrow it)":
         "--passC:-fsanitize=address --passC:-fno-omit-frame-pointer --passL:-fsanitize=address"
     )
 
-task bench, "Files per second and MB/s of the decoder on synthetic files (release build)":
+task bench,
+  "Files per second and MB/s of the decoder on synthetic files (release build)":
   ## `nim c -d:release -r bench/bench.nim <folder>` runs it over your own files.
   selfExec "c -d:release -r --hints:off --warnings:off bench/bench.nim"
 
@@ -115,8 +117,8 @@ task docs, "Generate HTML documentation into htmldocs/":
 task apidoc, "Write docs/api.md from the doc comments":
   selfExec "r --hints:off --warnings:off tools/apidoc.nim"
 
-task fmt, "Format every Nim file in src, tests, bench and tools with nph (when no one edits them)":
-  exec "nph src tests bench tools"
+task fmt, "Format every Nim file with nph (only when no one is editing them)":
+  selfExec "r --hints:off --warnings:off tests/tformat.nim --write"
 
 const depsTool = "r --hints:off --warnings:off tools/deps.nim "
 
