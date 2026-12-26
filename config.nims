@@ -2,7 +2,8 @@
 import std/[hashes, os, strutils]
 
 switch("outdir", "bin")
-switch("path", thisDir() / "src") # the package itself, also where nim.cfg has no path line
+switch("path", thisDir() / "src")
+  # the package itself, also where nim.cfg has no path line
 
 proc namesAfter(task: string): string =
   ## Everything after the word `task` on the command line: test names and options for the tester.
@@ -10,13 +11,23 @@ proc namesAfter(task: string): string =
   for i in 1 .. paramCount():
     if seen:
       result.add " " & quoteShell(paramStr(i))
-    elif cmpIgnoreStyle(paramStr(i), task) == 0: # as nim finds a task: `testrelease` too
+    elif cmpIgnoreStyle(paramStr(i), task) == 0:
+      # as nim finds a task: `testrelease` too
       seen = true
 
 proc testerHash(): string =
-  ## Of everything that the program of tests/tester.nim is made of.
-  var source = NimVersion & hostOS & hostCPU
-  for file in ["config.nims", "nim.cfg", "tests" / "tester.nim", "tests" / "tester.nims"]:
+  ## Of everything that the program of tests/tester.nim is made of. It keeps the paths of its
+  ## checkout and of its compiler: in a copied checkout it would run the tests of the original.
+  let tests = getCurrentDir() / "tests"
+  var source = [NimVersion, hostOS, hostCPU, selfExe(), tests].join("\n")
+  for file in [
+    "config.nims",
+    "nim.cfg",
+    "tests" / "config.nims",
+    "tests" / "nim.cfg",
+    "tests" / "tester.nim",
+    "tests" / "tester.nims",
+  ]:
     if fileExists(file):
       source.add readFile(file)
   result = toHex(hash(source))
@@ -36,6 +47,8 @@ proc builtTester(): string =
   ## name holds a hash of what it is made of, and it is built in a folder of this build's own.
   ## A changed tester gets a new name; the old programs stay in bin/ until somebody clears it, and
   ## so does the folder of a build that was killed.
+  if not fileExists("tests" / "tester.nim"): # called in a folder within the checkout
+    quit "no tests/tester.nim here: run this in the checkout's own folder"
   # Whole paths: `gorgeEx` works in the folder of this file, `selfExec` in the current one. They
   # differ in a checkout inside another, where nim runs the task of the outer config.nims.
   let bin = getCurrentDir() / "bin"
@@ -49,13 +62,14 @@ proc builtTester(): string =
     let built = own / "tester".addFileExt(ExeExt)
     var error = ""
     try:
-      selfExec "c --hints:off --warnings:off --nimcache:" & quoteShell(own / "cache") & " -o:" &
-        quoteShell(built) & " tests/tester.nim"
+      selfExec "c --hints:off --warnings:off --nimcache:" & quoteShell(own / "cache") &
+        " -o:" & quoteShell(built) & " tests/tester.nim"
       # A source that changed meanwhile: nobody knows which one this is, so it is built again.
       if testerHash() == source:
         # `ln` fails when another build was first. Without links (Windows, some mounts) the
         # program is moved, when no other is there.
-        let linked = not defined(windows) and
+        let linked =
+          not defined(windows) and
           gorgeEx("ln " & quoteShell(built) & " " & quoteShell(result)).exitCode == 0
         if not linked and not fileExists(result):
           mvFile(built, result)
@@ -92,7 +106,8 @@ task asan, "Run the tests under AddressSanitizer (clang; names narrow it)":
         "--passC:-fsanitize=address --passC:-fno-omit-frame-pointer --passL:-fsanitize=address"
     )
 
-task bench, "Files per second and MB/s of the decoder on synthetic files (release build)":
+task bench,
+  "Files per second and MB/s of the decoder on synthetic files (release build)":
   ## `nim c -d:release -r bench/bench.nim <folder>` runs it over your own files.
   selfExec "c -d:release -r --hints:off --warnings:off bench/bench.nim"
 
@@ -102,8 +117,8 @@ task docs, "Generate HTML documentation into htmldocs/":
 task apidoc, "Write docs/api.md from the doc comments":
   selfExec "r --hints:off --warnings:off tools/apidoc.nim"
 
-task fmt, "Format every Nim file in src, tests, bench and tools with nph (when no one edits them)":
-  exec "nph src tests bench tools"
+task fmt, "Format every Nim file with nph (only when no one is editing them)":
+  selfExec "r --hints:off --warnings:off tests/tformat.nim --write"
 
 const depsTool = "r --hints:off --warnings:off tools/deps.nim "
 
