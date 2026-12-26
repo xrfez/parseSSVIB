@@ -88,18 +88,22 @@ jobs:
 
       - name: Install nph, the formatter tests/tformat.nim checks with
         run: |
-          # A short outage of the server passes; after five minutes no new try starts.
+          # A short outage of the server passes; after about five minutes no new try starts.
           curl -fsSL --retry 10 --retry-delay 30 --retry-max-time 300 --retry-all-errors \
             -o "$RUNNER_TEMP/nph.tar.gz" https://github.com/arnetheduck/nph/releases/download/v0.7.0/nph-linux_x64.tar.gz
           echo "1a01337e704e18471cf5d584547ff82ce92cb54df1e44b25c5027c73cc67479f  $RUNNER_TEMP/nph.tar.gz" | sha256sum --check --strict -
           mkdir -p "$HOME/.local/bin" && tar -xzf "$RUNNER_TEMP/nph.tar.gz" -C "$HOME/.local/bin" nph
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
+      # Every test step here and in the other jobs runs the tester with --once, not `nim test` or
+      # `nim testRelease`: those try a failing file again and exit 0 when it then passes.
       - name: Run the tests (debug)
-        run: nim test
+        run: nim c -r --hints:off --warnings:off tests/tester.nim --once
 
       - name: Run the tests (release and danger)
-        run: nim testRelease
+        run: |
+          nim c -r --hints:off --warnings:off tests/tester.nim --once --flags:-d:release
+          nim c -r --hints:off --warnings:off tests/tester.nim --once --flags:-d:danger
 
       - name: Build the API docs
         run: nim docs
@@ -121,7 +125,7 @@ jobs:
           docker exec -u 0 dev mkdir /work
           docker cp "$GITHUB_WORKSPACE/." dev:/work
           docker exec -u 0 dev chown -R dev:dev /work
-          docker exec -w /work dev bash -c "nim depsSync && nim test"
+          docker exec -w /work dev bash -c "nim depsSync && nim c -r --hints:off --warnings:off tests/tester.nim --once"
 
   windows:
     if: ${{ !github.event.repository.private }}   # free on public repositories only
@@ -166,7 +170,10 @@ jobs:
           exit 1
 
       - name: Run the tests (debug)
-        run: nim test
+        run: nim c -r --hints:off --warnings:off tests/tester.nim --once
 
       - name: Run the tests (release and danger)
-        run: nim testRelease
+        shell: bash # pwsh, the default here, goes on after a failing program
+        run: |
+          nim c -r --hints:off --warnings:off tests/tester.nim --once --flags:-d:release
+          nim c -r --hints:off --warnings:off tests/tester.nim --once --flags:-d:danger

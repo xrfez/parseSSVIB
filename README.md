@@ -71,14 +71,19 @@ in a container, with nothing installed but Docker or an editor that supports dev
 [contrib/devcontainer/README.md](contrib/devcontainer/README.md).
 
 ```sh
-nim test            # every tests/t*.nim, one process each (debug)
-nim testRelease     # the same in -d:release and -d:danger
+nim test            # every tests/t*.nim, several at a time (debug)
+nim test tunits     # one file, or several names
+nim testRelease     # the same in -d:release and -d:danger; takes names too
+nim asan            # the same under AddressSanitizer (Linux, clang); takes names too
 nim bench           # decoder speed on synthetic files
 nim docs            # API docs into htmldocs/
 nim apidoc          # docs/api.md from the doc comments
 nim fmt             # format every Nim file with nph
 nim depsCheck       # do deps/, nim.cfg and atlas.lock agree?
 ```
+
+Options come only after a name: `nim test tunits --once`. The header of
+[tests/tester.nim](tests/tester.nim) lists them, and says how to give one for every file.
 
 [docs/architecture.md](docs/architecture.md) says how the code is laid out.
 
