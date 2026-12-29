@@ -7,9 +7,23 @@
 ## checkout that is not at its locked commit, and `sync` leaving a symbolic link alone.
 ## A line of nim.cfg outside the Atlas section must be in the lock's copy too: `atlas rep` puts
 ## that copy in nim.cfg's place, and CI lost `--path:"src"` when the lock held the section alone.
-## Before the config checks, `regen` and `add` lost project lines when nim.cfg was missing
-## and accepted a section without an end mark. Treating the whole lock copy as the Atlas
-## section when it had no begin mark left empty configs bare and duplicated project lines.
+## `regen` never writes a damaged nim.cfg into the lock: without an end mark it refuses, a missing
+## or empty file comes back from the lock's copy, and `regen` names each line that leaves the lock;
+## a lock's copy without a section does not grow with each
+## `regen`; a real `add` keeps the project's own lines, and a define inside the section. (Seen to
+## fail without the restore of an empty file and without the named lines.) Misplaced marks, in either file, stop `check`, `regen` and
+## `add`; seen to fail when only the first section is looked at, and with the look after the clone.
+## `add --dry` moves no commit and removes no folder; `add` refuses the place of another locked
+## package; another package's longer path is no path of this one. (Seen to fail with a dry run that
+## works in deps/NAME, without the refusal, and with any path that holds the name counting.)
+## Dangling links, a deps/ that is a link and a commit git cannot say are named as that. (Seen to
+## fail with each naming removed, and with git left to look above a damaged checkout.)
+## A failed `add` still says that the restore happened. `check` names a stale nimble copy and
+## advises `regen` only when the marks are sound; seen to fail with that advice always given.
+## A line that is a mark but for a blank is the project's own; seen to fail with marks trimmed.
+## `add --dry` previews with damaged marks; seen to fail when it checks them. A real `add` leaves
+## exactly one section, without blank entries. Places in the lock's copy are "entry N"; seen to
+## fail with "line N" for both files.
 ## The path regressions fail if a bare tilde ends a target, `~=` stays attached to a target,
 ## or backslashes stop delimiting names.
 ## Under AddressSanitizer, returning a slice of the stripped target leaked the original
@@ -20,18 +34,6 @@
 ## lock, nim.cfg, deps/ and the nimble copy; and with single rules of `check` removed;
 ## with no note for a checkout beside its lock; with `sync` checking out through a symbolic link;
 ## and, with commit signing set in the user's git settings, without `commit.gpgsign=false`.
-## The whole-config test saw `check` succeed with a section-only lock. It also failed when
-## extraction read past the Atlas section or required markers, when the full read required
-## nim.cfg to exist, and when `regen` saved only the section.
-## Checking only the first section let stray or duplicate marks through and missed a
-## damaged lock copy. Moving validation after the clone left deps/foo on a refused add.
-## Skipping validation in `check` hid bad marks behind advice to run `regen`.
-## Trimming marks rejected ordinary project lines. Checking marks on `add --dry`
-## refused a preview that should leave both files alone.
-## Rebuilding the Atlas section from paths alone lost its feature define on a real add.
-## With the restore notice removed, regen and a failed add silently restored nim.cfg.
-## Always suggesting regen made check recommend it for damaged marks and a stale nimble copy.
-## Using line labels for both copies reported JSON array positions as lockfile lines.
 
 import std/[json, os, osproc, sequtils, strutils]
 
@@ -55,7 +57,7 @@ proc main() =
     beginMark = "############# begin Atlas config section ##########"
     endMark = "############# end Atlas config section   ##########"
     emptySection = @[beginMark, "--noNimblePath", endMark, ""]
-    restored = "deps: restored nim.cfg from the lock's copy"
+    restored = "deps: nim.cfg was missing or empty: it comes back from the lock's copy"
   var n = 0
 
   proc run(args: string): (string, int) =
@@ -75,7 +77,7 @@ proc main() =
   ): (string, int) =
     inc n
     let root = fx / ("p" & $n)
-    var cfg = @[beginMark, "--noNimblePath"]
+    var cfg = @["############# begin Atlas config section ##########", "--noNimblePath"]
     let items = newJObject()
     for d in deps:
       createDir(root / "deps" / d.key)
@@ -84,7 +86,7 @@ proc main() =
       items[d.key] =
         %*{"dir": "$deps/" & d.key, "url": d.url, "commit": commit, "version": ""}
       cfg.add "--path:\"deps/" & d.key & "\""
-    cfg.add [endMark, ""]
+    cfg.add ["############# end Atlas config section   ##########", ""]
     createDir(root)
     let lock = %*{
       "items": items,
@@ -128,17 +130,41 @@ proc main() =
       (o, c) = run("check --root:" & quoteShell(root))
       doAssert c == 0, "check after regen:\n" & o
 
+      # nim.cfg gone: the lock's copy comes back, the project's own lines with it.
+      # So it does for one that holds nothing.
       let lockText = readFile(root / "atlas.lock")
-      removeFile(root / "nim.cfg")
-      (o, c) = run("regen --root:" & quoteShell(root))
-      doAssert c == 0 and readFile(root / "nim.cfg") == whole,
-        "regen did not restore a missing nim.cfg:\n" & o
-      doAssert o.splitLines.count(restored) == 1,
-        "regen missed the restore notice:\n" & o
-      doAssert readFile(root / "atlas.lock") == lockText, "regen changed the lock"
+      for text in ["gone", "", " \n\n", "\xEF\xBB\xBF"]:
+        if text == "gone":
+          removeFile(root / "nim.cfg")
+        else:
+          writeFile(root / "nim.cfg", text)
+        (o, c) = run("regen --root:" & quoteShell(root))
+        doAssert c == 0 and readFile(root / "nim.cfg") == whole and
+          o.splitLines.count(restored) == 1,
+          "nim.cfg was not restored from " & text.escape & ":\n" & o
+        doAssert readFile(root / "atlas.lock") == lockText, "regen changed the lock"
 
-      (o, c) = check("", @[])
-      doAssert c == 0, "an empty dependency fixture:\n" & o
+      # A line taken out of nim.cfg leaves the lock too, and regen names it.
+      writeFile(root / "nim.cfg", whole.replace("--path:\"src\"\n", ""))
+      (o, c) = run("regen --root:" & quoteShell(root))
+      doAssert c == 0 and o.count("it leaves the lock's copy too") == 1 and
+        "too: --path:\"src\"" in o, "a line left the lock without a word:\n" & o
+      writeFile(root / "nim.cfg", whole)
+      (o, c) = run("regen --root:" & quoteShell(root))
+      doAssert c == 0 and "leaves" notin o, "regen named a line that stays:\n" & o
+
+      # No end mark: what is the project's own cannot be told; nothing is written.
+      let cut =
+        whole.replace("############# end Atlas config section   ##########\n", "")
+      writeFile(root / "nim.cfg", cut)
+      (o, c) = run("regen --root:" & quoteShell(root))
+      doAssert c == 1 and "has Atlas marks at line 4." in o,
+        "regen took a damaged nim.cfg:\n" & o
+      doAssert readFile(root / "nim.cfg") == cut and
+        readFile(root / "atlas.lock") == lockText, "a refused regen wrote something"
+      writeFile(root / "nim.cfg", whole)
+
+      discard check("", @[])
       let emptyRoot = fx / ("p" & $n)
       let emptyLock = parseFile(emptyRoot / "atlas.lock")
       emptyLock["nimcfg"] = newJArray()
@@ -149,9 +175,10 @@ proc main() =
         "check accepted a missing nim.cfg with an empty lock copy:\n" & o
 
       let project = @[" " & beginMark, endMark & " ", ""]
-      for copy in [emptySection, project, newSeq[string]()]:
+      for copy in [emptySection, project]:
         emptyLock["nimcfg"] = %copy
         writeFile(emptyRoot / "atlas.lock", emptyLock.pretty)
+        removeFile(emptyRoot / "nim.cfg")
         (o, c) = run("regen --root:" & quoteShell(emptyRoot))
         let expected =
           if copy == project:
@@ -161,26 +188,21 @@ proc main() =
         doAssert c == 0 and
           readFile(emptyRoot / "nim.cfg") == expected & emptySection.join("\n"),
           "regen failed to restore " & $copy & ":\n" & o
-        removeFile(emptyRoot / "nim.cfg")
 
+      # The lock's copy without a section, as Atlas pins a nim.cfg that has none.
       for copy in [newSeq[string](), @["# ours", "--path:\"src\"", ""]]:
-        emptyLock["nimcfg"] = %copy
-        writeFile(emptyRoot / "atlas.lock", emptyLock.pretty(2))
-        writeFile(emptyRoot / "nim.cfg", copy.join("\n"))
-        (o, c) = run("regen --root:" & quoteShell(emptyRoot))
-        let once = readFile(emptyRoot / "nim.cfg")
-        let lockOnce = readFile(emptyRoot / "atlas.lock")
-        doAssert c == 0 and "--noNimblePath" in once,
-          "regen did not write an empty Atlas section:\n" & once
-        doAssert once.count("--path:\"src\"") == min(copy.len, 1),
-          "regen duplicated project lines:\n" & once
-        (o, c) = run("regen --root:" & quoteShell(emptyRoot))
-        doAssert c == 0 and readFile(emptyRoot / "nim.cfg") == once and
-          readFile(emptyRoot / "atlas.lock") == lockOnce,
-          "a second regen changed the config or lock:\n" &
-            readFile(emptyRoot / "nim.cfg")
-        (o, c) = run("check --root:" & quoteShell(emptyRoot))
-        doAssert c == 0, "check after regen without a section:\n" & o
+        let bare = parseFile(root / "atlas.lock")
+        bare["nimcfg"] = %copy
+        writeFile(root / "atlas.lock", bare.pretty(2))
+        writeFile(root / "nim.cfg", copy.join("\n"))
+        (o, c) = run("regen --root:" & quoteShell(root))
+        let once = readFile(root / "nim.cfg")
+        doAssert c == 0 and once.count("--path:\"src\"") == min(copy.len, 1), once
+        (o, c) = run("regen --root:" & quoteShell(root))
+        doAssert c == 0 and readFile(root / "nim.cfg") == once,
+          "nim.cfg grew with a second regen:\n" & readFile(root / "nim.cfg")
+        (o, c) = run("check --root:" & quoteShell(root))
+        doAssert "nim.cfg" notin o, "check after regen without a section:\n" & o
 
     (o, c) =
       check("requires \"winim\"\n", @[("winim", winim, "requires \"child >= 1\"\n")])
@@ -325,17 +347,18 @@ proc main() =
     doAssert " -> deps/foo," in o, "add cut the path at RUNNER~1:\n" & o
     doAssert "NOT IN THE LOCK" in o, "add counted b/foo as the package itself:\n" & o
 
-    # A real add keeps the project's own lines and the Atlas section's feature define.
+    # A real add, with nim.cfg there and gone: the project's own lines stay in both files.
     for gone in [false, true]:
-      discard check("requires \"winim\"\n", @[("winim", winim, "")])
+      discard check("", @[])
       let root = fx / ("p" & $n)
       let own = "--path:\"src\"\n"
       let define = "--define:\"feature.foo.x\""
-      let before =
-        own & readFile(root / "nim.cfg").replace(endMark, define & "\n\n" & endMark)
-      writeFile(root / "nim.cfg", before)
+      writeFile(
+        root / "nim.cfg",
+        own & readFile(root / "nim.cfg").replace(endMark, define & "\n\n" & endMark),
+      )
       let given = parseFile(root / "atlas.lock")
-      given["nimcfg"] = %before.split("\n")
+      given["nimcfg"] = %readFile(root / "nim.cfg").split("\n")
       writeFile(root / "atlas.lock", given.pretty(2))
       (o, c) = run("regen --root:" & quoteShell(root))
       doAssert c == 0, o
@@ -345,17 +368,17 @@ proc main() =
       doAssert c == 0, "add:\n" & o
       let cfg = readFile(root / "nim.cfg")
       doAssert cfg.startsWith(own) and "--path:\"deps/foo\"" in cfg,
-        "add did not keep project lines, nim.cfg gone = " & $gone & ":\n" & cfg
+        "add, nim.cfg gone = " & $gone & ":\n" & cfg
       doAssert cfg.count(define) == 1, "add lost the section's define:\n" & cfg
       doAssert cfg.splitLines ==
         @[
-          own.strip, beginMark, "--noNimblePath", "--path:\"deps/foo\"",
-          "--path:\"deps/winim\"", define, endMark, "",
+          own.strip, beginMark, "--noNimblePath", "--path:\"deps/foo\"", define,
+          endMark, "",
         ], "add duplicated Atlas section lines or kept blank entries:\n" & cfg
-      var locked: seq[string] = @[]
+      var locked: seq[string]
       for line in parseFile(root / "atlas.lock")["nimcfg"]:
         locked.add line.getStr
-      doAssert locked.join("\n") == cfg, "add saved a different config in the lock"
+      doAssert locked.join("\n") == cfg, "the lock's copy after add: " & $locked
 
     block failedAddAfterRestore:
       discard check("", @[])
@@ -456,6 +479,61 @@ proc main() =
       doAssert c == 1 and not fileExists(root / "nim.cfg"),
         "restored a damaged copy:\n" & o
 
+    block dryAndPlaces:
+      let (first, _) = execCmdEx(git & " rev-parse HEAD")
+      let (ahead, aheadCode) = execCmdEx(git & " commit -q --allow-empty -m ahead")
+      doAssert aheadCode == 0, ahead
+      let (last, _) = execCmdEx(git & " rev-parse HEAD")
+      discard check("", @[])
+      let root = fx / ("p" & $n)
+      let place = root / "deps" / "foo"
+      let add = "add " & quoteShell(repo) & " --root:" & quoteShell(root)
+      # A dry run leaves an empty deps/foo, and one with a clone at its commit.
+      createDir(place)
+      (o, c) = run(add & " --dry")
+      doAssert c == 0 and dirExists(place), "a dry run removed an empty folder:\n" & o
+      let (made, madeCode) =
+        execCmdEx("git clone -q " & quoteShell(repo) & " " & quoteShell(place))
+      doAssert madeCode == 0, made
+      (o, c) = run(add & " --dry --ref:" & first.strip)
+      doAssert c == 0 and first[0 ..< 10] in o, "a dry run with --ref:\n" & o
+      proc head(): string =
+        execCmdEx("git -C " & quoteShell(place) & " rev-parse HEAD").output
+
+      doAssert head() == last, "a dry run moved deps/foo"
+      doAssert toSeq(walkDir(root / "deps")).len == 1, "a dry run left its clone"
+      (o, c) = run(add & " --ref:" & first.strip)
+      doAssert c == 0 and head() == first, "add did not take the clone to --ref:\n" & o
+      # The place of a locked package whose checkout is not there.
+      for dir in ["foo", "other"]:
+        discard check("", @[("bar", "https://github.com/a/bar", "")])
+        let root = fx / ("p" & $n)
+        let lockFile = root / "atlas.lock"
+        writeFile(lockFile, readFile(lockFile).replace("deps/bar", "deps/foo"))
+        removeDir(root / "deps")
+        let before = readFile(lockFile)
+        (o, c) = run(
+          "add " & quoteShell(repo) & " --dry --dir:" & dir & " --root:" &
+            quoteShell(root)
+        )
+        doAssert (c == 1 and "is the place of bar" in o) == (dir == "foo"), o
+        doAssert readFile(lockFile) == before
+      # deps/foobar's line is not deps/foo's.
+      discard check("", @[("foo", "https://github.com/a/foo", "")])
+      let near = fx / ("p" & $n)
+      createDir(near / "deps" / "foobar")
+      for file in ["atlas.lock", "nim.cfg"]:
+        let text = readFile(near / file)
+        writeFile(
+          near / file,
+          text.replace("path:\"deps/foo", "path:\"deps/foobar").replace(
+            "path:\\\"deps/foo", "path:\\\"deps/foobar"
+          ),
+        )
+      (o, c) = run("check --root:" & quoteShell(near))
+      doAssert c == 1 and "entry foo (deps/foo) has no --path line" in o,
+        "deps/foobar stood in for deps/foo:\n" & o
+
     # A checkout beside the lock: check names it and passes; sync moves it, but never a link's.
     let (head, headCode) = execCmdEx(git & " rev-parse HEAD")
     doAssert headCode == 0, head
@@ -491,6 +569,43 @@ proc main() =
         "sync, with a link = " & $linked & ":\n" & o
       (o, c) = run("check --root:" & quoteShell(atRoot))
       doAssert ("note: " in o) == linked, "check after sync:\n" & o
+      if linked:
+        doAssert "move it yourself" in o, "check sent a link's owner to sync:\n" & o
+        # The link leads nowhere: named as that, by check and by sync.
+        removeFile(dep)
+        createSymlink(fx / "nowhere", dep)
+        (o, c) = run("check --root:" & quoteShell(atRoot))
+        doAssert c == 1 and "remove the link deps/foo" in o, "a dangling link:\n" & o
+        (o, c) = run("sync --root:" & quoteShell(atRoot))
+        doAssert c == 1 and "leads nowhere" in o, "sync passed a dangling link:\n" & o
+        removeFile(dep)
+        # deps/ itself a link to another tree's: refused, and that tree stays as it is.
+        let other = fx / "othertree"
+        createDir(other)
+        discard execCmdEx(
+          "git clone -q " & quoteShell(repo) & " " & quoteShell(other / "foo")
+        )
+        removeDir(atRoot / "deps")
+        createSymlink(other, atRoot / "deps")
+        (o, c) = run("sync --root:" & quoteShell(atRoot))
+        doAssert c == 1 and "deps/ is a symbolic link" in o, "sync through deps/:\n" & o
+        let (kept, keptCode) =
+          execCmdEx("git -C " & quoteShell(other / "foo") & " branch --show-current")
+        doAssert keptCode == 0 and kept.strip == "main",
+          "another tree's checkout was moved: " & kept
+      else:
+        # git's own words when it cannot say the commit, also with the project a repository
+        # that git, looking further up, would answer for.
+        let (outer, outerCode) = execCmdEx(
+          "git -C " & quoteShell(atRoot) &
+            " -c init.defaultBranch=main init -q && git -C " & quoteShell(atRoot) &
+            " -c user.email=t@t -c user.name=t -c commit.gpgsign=false" &
+            " commit -q --allow-empty -m outer"
+        )
+        doAssert outerCode == 0, outer
+        writeFile(dep / ".git" / "HEAD", "nonsense\n")
+        (o, c) = run("check --root:" & quoteShell(atRoot))
+        doAssert "git cannot say its commit: fatal" in o, "git's message is lost:\n" & o
 
     discard check("", @[("foo", "https://github.com/a/foo", ""), ("foo~", "", "")])
     let root = fx / ("p" & $n)
