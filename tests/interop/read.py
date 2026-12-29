@@ -1,6 +1,8 @@
 """Compares what segyio and ObsPy read from make.nim's files (its header: how to run both).
 Exit 1 and a FAIL line: a form that must open does not or differs. A form refused today
 never fails: a CHANGED line says that it opens now or is refused in other words.
+Seen to fail with: the last sample of trace 10 NaN, the interval of trace 1 alone, two trace
+codes swapped, a trace cut off, a channel file missing, a form's file missing.
 """
 import os
 import sys
@@ -74,11 +76,11 @@ def check(name, read, path, refusal, channels):
         elif str(e) == refusal:
             print(f"refused: {name}: {said}")
         else:
-            print(f"CHANGED: {name}: refuses in other words: {said}")
+            print(f"::warning::CHANGED: {name}: refuses in other words: {said}")
         return refusal is None
     wrong = differences(*got, channels)
     if refusal:
-        print(f"CHANGED: {name}: opens now: {'; '.join(wrong) or 'all equal'}")
+        print(f"::warning::CHANGED: {name}: opens now: {'; '.join(wrong) or 'all equal'}")
         return False
     print(f"FAIL: {name}: {'; '.join(wrong)}" if wrong else f"equal: {name}")
     return bool(wrong)
