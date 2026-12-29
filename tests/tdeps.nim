@@ -594,18 +594,105 @@ proc main() =
         doAssert keptCode == 0 and kept.strip == "main",
           "another tree's checkout was moved: " & kept
       else:
-        # git's own words when it cannot say the commit, also with the project a repository
-        # that git, looking further up, would answer for.
-        let (outer, outerCode) = execCmdEx(
-          "git -C " & quoteShell(atRoot) &
-            " -c init.defaultBranch=main init -q && git -C " & quoteShell(atRoot) &
-            " -c user.email=t@t -c user.name=t -c commit.gpgsign=false" &
-            " commit -q --allow-empty -m outer"
-        )
-        doAssert outerCode == 0, outer
+        # Without explicit checkout scope, Git discovers the project beyond the damaged HEAD.
+        proc gitAt(dir, args: string): string =
+          let (output, code) = execCmdEx("git " & args, workingDir = dir)
+          doAssert code == 0, output
+          result = output.strip
+
+        let url = repo.replace('\\', '/')
+        let gitCommit =
+          "-c user.email=t@t -c user.name=t -c commit.gpgsign=false commit -qm "
+        let rootArg = " --root:" & quoteShell(atRoot)
+        let lockPath = atRoot / "atlas.lock"
+        let kept = atRoot / "keep"
+        discard gitAt(atRoot, "-c init.defaultBranch=main init -q")
+        writeFile(atRoot / ".git" / "info" / "exclude", "/*\n!/keep\n")
+        writeFile(kept, "first\n")
+        discard gitAt(atRoot, "add keep")
+        discard gitAt(atRoot, gitCommit & "first")
+        let first = gitAt(atRoot, "rev-parse HEAD")
+        writeFile(kept, "second\n")
+        discard gitAt(atRoot, gitCommit & "second -a")
+        let second = gitAt(atRoot, "rev-parse HEAD")
+        discard gitAt(atRoot, "config remote.origin.url " & quoteShell(url))
+
+        let locked = readFile(lockPath).replace(head.strip, first)
+        let unlocked =
+          locked.replace("\"foo\":", "\"other\":").replace("deps/foo", "deps/other")
+        doAssert unlocked != locked
         writeFile(dep / ".git" / "HEAD", "nonsense\n")
-        (o, c) = run("check --root:" & quoteShell(atRoot))
-        doAssert "git cannot say its commit: fatal" in o, "git's message is lost:\n" & o
+        var failures: seq[string] = @[]
+        for command in ["check", "status", "sync", "add", "add --ref"]:
+          let adding = command.startsWith("add")
+          let lockContent = if adding: unlocked else: locked
+          writeFile(lockPath, lockContent)
+          let args =
+            if adding:
+              "add " & quoteShell(url) &
+                (if command == "add": "" else: " --ref:" & first)
+            else:
+              command
+          let (output, code) = run(args & rootArg)
+          let diagnosed =
+            if command in ["check", "status"]:
+              "git cannot say its commit: fatal" in output
+            else:
+              code == 1 and "failed:\nfatal:" in output
+          if not diagnosed:
+            failures.add command & " missed the damaged checkout (exit " & $code & "):\n" &
+              output
+          if gitAt(atRoot, "rev-parse HEAD") != second or
+              gitAt(atRoot, "branch --show-current") != "main" or
+              readFile(kept) != "second\n":
+            failures.add command & " moved the project's HEAD, branch or files"
+            discard gitAt(atRoot, "checkout -q main")
+          if readFile(lockPath) != lockContent:
+            failures.add command & " changed the lock"
+        doAssert failures.len == 0, failures.join("\n")
+
+        discard check("", @[])
+        let addRoot = fx / ("p" & $n)
+        let addDep = addRoot / "deps" / "foo"
+        let addLockPath = addRoot / "atlas.lock"
+        let emptyLock = readFile(addLockPath)
+        let addRootArg = " --root:" & quoteShell(addRoot)
+        let tip = gitAt(repo, "rev-parse HEAD")
+        for reused in [false, true]:
+          for pinned in [false, true]:
+            if dirExists(addDep):
+              removeDir(addDep)
+            writeFile(addLockPath, emptyLock)
+            if reused:
+              # Like a worktree, this checkout points to its metadata with a .git file.
+              let gitDir = addRoot / ("foo.git-" & $pinned)
+              discard gitAt(
+                addRoot,
+                "clone -q --separate-git-dir " & quoteShell(gitDir) & " " &
+                  quoteShell(repo) & " " & quoteShell(addDep),
+              )
+              doAssert fileExists(addDep / ".git")
+            let args =
+              "add " & quoteShell(url) & (if pinned: " --ref:" & head.strip
+              else: "")
+            (o, c) = run(args & " --dry" & addRootArg)
+            doAssert c == 0 and readFile(addLockPath) == emptyLock, o
+            if reused:
+              doAssert gitAt(addDep, "rev-parse HEAD") == tip,
+                "add --dry moved the reused clone"
+            else:
+              doAssert not dirExists(addDep), "add --dry left a new checkout"
+            (o, c) = run(args & addRootArg)
+            doAssert c == 0, o
+            let expected = if pinned: head.strip else: tip
+            doAssert gitAt(addDep, "rev-parse HEAD") == expected,
+              "add used the wrong commit"
+            (o, c) = run("status" & addRootArg)
+            doAssert c == 0 and " head " & expected[0 ..< 10] in o, o
+            (o, c) = run("check" & addRootArg)
+            doAssert "git cannot say its commit" notin o, o
+            (o, c) = run("sync" & addRootArg)
+            doAssert c == 0 and "ok    foo" in o, o
 
     discard check("", @[("foo", "https://github.com/a/foo", ""), ("foo~", "", "")])
     let root = fx / ("p" & $n)

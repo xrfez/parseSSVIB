@@ -66,8 +66,13 @@ proc fail(msg: string) {.noreturn.} =
   quit 1
 
 proc git(args: varargs[string]): tuple[output: string, code: int] =
-  ## Runs git with `args`; returns its trimmed output (stdout and stderr) and exit code.
-  let cmd = "git " & args.toSeq.mapIt(quoteShell(it)).join(" ")
+  ## Runs git, binding checkout commands to their own .git, and returns the output and exit code.
+  let scope =
+    if args[0] == "-C":
+      @["--git-dir=" & (args[1] / ".git"), "--work-tree=" & args[1]]
+    else:
+      @[]
+  let cmd = "git " & (scope & args.toSeq).mapIt(quoteShell(it)).join(" ")
   let (output, code) = execCmdEx(cmd)
   (output.strip, code)
 
@@ -577,21 +582,24 @@ proc status(c: Ctx) =
           "  MISSING (run sync)"
       )
     else:
-      let head = gitOrFail("-C", c.root / dir, "rev-parse", "HEAD")
-      line.add " head " & head[0 ..< 10]
-      if c.isMounted(dir):
-        let branch = git("-C", c.root / dir, "branch", "--show-current").output
-        line.add "  [MOUNTED live repo" &
-          (if branch.len > 0: ", branch " & branch else: "") & "]"
-      elif head != locked:
-        line.add(
-          if symlinkExists(c.root / dir):
-            "  MISMATCH (a link: move it yourself)"
-          else:
-            "  MISMATCH (run sync)"
-        )
-      if git("-C", c.root / dir, "status", "--porcelain").output.len > 0:
-        line.add "  [dirty]"
+      let (head, code) = git("-C", c.root / dir, "rev-parse", "HEAD")
+      if code != 0:
+        line.add "  git cannot say its commit: " & head
+      else:
+        line.add " head " & head[0 ..< 10]
+        if c.isMounted(dir):
+          let branch = git("-C", c.root / dir, "branch", "--show-current").output
+          line.add "  [MOUNTED live repo" &
+            (if branch.len > 0: ", branch " & branch else: "") & "]"
+        elif head != locked:
+          line.add(
+            if symlinkExists(c.root / dir):
+              "  MISMATCH (a link: move it yourself)"
+            else:
+              "  MISMATCH (run sync)"
+          )
+        if git("-C", c.root / dir, "status", "--porcelain").output.len > 0:
+          line.add "  [dirty]"
     echo line
 
 proc sync(c: Ctx) =
@@ -705,8 +713,7 @@ proc check(c: Ctx): bool =
     let dir = item.dirOf
     if c.isMounted(dir) or not isRepo(c.root / dir):
       continue
-    # Its own .git, by name: in a damaged checkout git looks further up and answers for the project.
-    let (head, code) = git("--git-dir=" & c.root / dir / ".git", "rev-parse", "HEAD")
+    let (head, code) = git("-C", c.root / dir, "rev-parse", "HEAD")
     inc compared
     if code != 0:
       inc elsewhere
@@ -792,7 +799,7 @@ proc add(c: var Ctx, url, gitRef, dirArg, pathArg: string, dry: bool) =
         git("-C", abs, "remote", "get-url", "origin").output
       else:
         ""
-    let clean = isRepo and git("-C", abs, "status", "--porcelain").output.len == 0
+    let clean = isRepo and gitOrFail("-C", abs, "status", "--porcelain").len == 0
     if not (isRepo and origin == url and clean):
       fail dir & " already exists and is not in the lock" & (
         if not isRepo: " (not a git checkout)"
