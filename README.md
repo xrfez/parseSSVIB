@@ -25,18 +25,23 @@ the system's cache.
 
 ## Install
 
-parseSSVIB needs Nim 2.4 or later and parseSEG 0.28.0 or later. With
-[Atlas](https://github.com/nim-lang/atlas):
+[Atlas](https://github.com/nim-lang/atlas) comes with Nim. parseSSVIB needs Nim 2.4 or later
+and parseSEG 0.28.0 or later. From any folder:
 
 ```sh
+mkdir vibwork
+cd vibwork
+atlas init
 atlas use https://github.com/xrfez/parseSSVIB
 ```
 
-With Nimble, in your `.nimble` file:
+Save the example below as `vib.nim` in that folder and run `nim c -r vib.nim path/to/0001.VIB`.
 
-```nims
-requires "https://github.com/xrfez/parseSSVIB"
-```
+Atlas puts twelve packages into `deps/` (parseSEG and what it needs, for writing SEG) and their
+paths into `nim.cfg`. Decoding alone, `import parseSSVIB/[decode, types]`, uses the standard
+library only.
+
+Nimble does not work yet: it does not install a file that parseSEG 0.33.0 and earlier read.
 
 ## Example
 
