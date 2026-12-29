@@ -127,6 +127,10 @@ if shots.len > 0:
 day.sgy: 2 records
 ```
 
+This is the default layout, Rev 2.1 with the [shot block](write-segy-segd.md#the-shot-block):
+segyio and ObsPy refuse it.
+[Which file for which reader](write-segy-segd.md#which-file-for-which-reader) has the call they open.
+
 Give `addShotBlock` and `writeSegyTraces` the same options for a shot, or its block describes
 other traces than the file has. To write without the blocks, and so without holding every shot in
 memory, leave out `addShotBlock` and `withVibShotCard`.
