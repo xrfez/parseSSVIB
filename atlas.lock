@@ -82,6 +82,9 @@
     "--path:\"deps/untar/src\"",
     "--path:\"deps/zip\"",
     "############# end Atlas config section   ##########",
+    "",
+    "# The package itself",
+    "--path:\"src\"",
     ""
   ],
   "nimbleFile": {

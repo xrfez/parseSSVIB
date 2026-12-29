@@ -5,6 +5,8 @@
 ## and `deps add`'s report on a package's own requirements; deps.unused excusing a locked
 ## package's requirement, never the project's own, and failing when stale; `check` naming a
 ## checkout that is not at its locked commit, and `sync` leaving a symbolic link alone.
+## A line of nim.cfg outside the Atlas section must be in the lock's copy too: `atlas rep` puts
+## that copy in nim.cfg's place, and CI lost `--path:\"src\"` when the lock held the section alone.
 ## The path regressions fail if a bare tilde ends a target, `~=` stays attached to a target,
 ## or backslashes stop delimiting names.
 ## Under AddressSanitizer, returning a slice of the stripped target leaked the original
@@ -15,6 +17,9 @@
 ## lock, nim.cfg, deps/ and the nimble copy; and with single rules of `check` removed;
 ## with no note for a checkout beside its lock; with `sync` checking out through a symbolic link;
 ## and, with commit signing set in the user's git settings, without `commit.gpgsign=false`.
+## The whole-config test saw `check` succeed with a section-only lock. It also failed when
+## extraction read past the Atlas section or required markers, when the full read required
+## nim.cfg to exist, and when `regen` saved only the section.
 
 import std/[json, os, osproc, strutils]
 
@@ -85,6 +90,34 @@ proc main() =
       @[("winim", winim, "requires \"child\"\n"), child],
     )
     doAssert c == 0, "a locked transitive requirement:\n" & o
+
+    block wholeCfg:
+      let root = fx / ("p" & $n)
+      let section = readFile(root / "nim.cfg")
+      let whole = "# ours\n--path:\"src\"\n\n" & section & "\n--define:after\n"
+      writeFile(root / "nim.cfg", whole)
+      (o, c) = run("check --root:" & quoteShell(root))
+      doAssert c == 1 and "outside the Atlas section" in o,
+        "lines the lock does not have:\n" & o
+      (o, c) = run("regen --root:" & quoteShell(root))
+      doAssert c == 0 and readFile(root / "nim.cfg") == whole,
+        "regen changed the project's own lines:\n" & o
+      var locked: seq[string]
+      for line in parseFile(root / "atlas.lock")["nimcfg"]:
+        locked.add line.getStr
+      doAssert locked.join("\n") == whole, "the lock's copy: " & $locked
+      (o, c) = run("check --root:" & quoteShell(root))
+      doAssert c == 0, "check after regen:\n" & o
+
+      (o, c) = check("", @[])
+      doAssert c == 0, "an empty dependency fixture:\n" & o
+      let emptyRoot = fx / ("p" & $n)
+      let emptyLock = parseFile(emptyRoot / "atlas.lock")
+      emptyLock["nimcfg"] = newJArray()
+      writeFile(emptyRoot / "atlas.lock", emptyLock.pretty)
+      removeFile(emptyRoot / "nim.cfg")
+      (o, c) = run("check --root:" & quoteShell(emptyRoot))
+      doAssert c == 0, "a lock with no config to replay:\n" & o
 
     (o, c) =
       check("requires \"winim\"\n", @[("winim", winim, "requires \"child >= 1\"\n")])

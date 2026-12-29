@@ -14,7 +14,7 @@
 ##                                 # every `requires` locked (transitively), every entry required;
 ##                                 # names each checkout that is not at its locked commit (no failure:
 ##                                 # a merge that moves the lock is checked before anybody can sync)
-##   nim r tools/deps.nim regen    # rewrite nim.cfg's Atlas section and the lock's nimble copy
+##   nim r tools/deps.nim regen    # rewrite nim.cfg's Atlas section and both copies in the lock
 ##   nim r tools/deps.nim add <git-url> [--ref:TAG|COMMIT] [--dir:NAME] [--path:SUBDIR] [--dry]
 ##
 ## `add` clones the package into `deps/`, pins its commit in the lock, adds its
@@ -106,8 +106,18 @@ proc saveLock(c: Ctx) =
   writeFile(c.root / lockName, c.lock.pretty(2))
 
 proc cfgLines(c: Ctx): seq[string] =
-  ## The lock's copy of the Atlas section of nim.cfg.
-  c.lock["nimcfg"].getElems.mapIt(it.getStr)
+  ## The Atlas section in the lock's copy of nim.cfg, markers included. The copy is the
+  ## whole file, as Atlas pins it: `atlas rep` puts it in nim.cfg's place, so a line kept
+  ## only in nim.cfg is lost there. An older lock holds the section alone.
+  let all = c.lock["nimcfg"].getElems.mapIt(it.getStr)
+  let first = all.find(beginMark)
+  if first < 0:
+    return all
+  for line in all[first .. ^1]:
+    result.add line
+    if line == endMark:
+      break
+  result.add ""
 
 proc pathLines(c: Ctx): seq[string] =
   c.cfgLines.filterIt(it.startsWith("--path:"))
@@ -160,6 +170,11 @@ proc writeCfg(c: Ctx) =
   if after.len > 0:
     text.add after.join("\n") & "\n"
   writeFile(path, text)
+
+proc wholeCfg(c: Ctx): seq[string] =
+  ## Every line of nim.cfg, as Atlas pins them.
+  if fileExists(c.root / cfgName):
+    result = readFile(c.root / cfgName).splitLines
 
 proc nimbleFile(root: string): string =
   for kind, f in walkDir(root):
@@ -595,6 +610,10 @@ proc check(c: Ctx): bool =
   if c.cfgSection != c.cfgLines:
     echo "nim.cfg's Atlas section differs from the lock's nimcfg (fix: deps regen)"
     result = false
+  elif c.wholeCfg != c.lock["nimcfg"].getElems.mapIt(it.getStr):
+    echo "nim.cfg differs from the lock's nimcfg outside the Atlas section, and `atlas rep`",
+      " would put the lock's in its place (fix: deps regen)"
+    result = false
   for p in c.pathLines:
     let dir = p["--path:".len .. ^1].strip(chars = {'"'})
     if '\\' in dir:
@@ -640,6 +659,7 @@ proc check(c: Ctx): bool =
 
 proc regen(c: var Ctx) =
   c.writeCfg
+  c.lock["nimcfg"] = %c.wholeCfg
   # The recorded nimble file, else the one there now (after a rename).
   let f =
     if fileExists(c.ownNimble):
@@ -650,7 +670,7 @@ proc regen(c: var Ctx) =
     c.lock["nimbleFile"] =
       %*{"filename": f.lastPathPart, "content": readFile(f).split('\n')}
   c.saveLock
-  echo "deps: rewrote nim.cfg's Atlas section and the lock's nimble copy"
+  echo "deps: rewrote nim.cfg's Atlas section and the lock's copies of nim.cfg and the nimble file"
 
 proc add(c: var Ctx, url, gitRef, dirArg, pathArg: string, dry: bool) =
   let key = packageOf(url)
@@ -756,8 +776,9 @@ proc add(c: var Ctx, url, gitRef, dirArg, pathArg: string, dry: bool) =
   c.lock["items"][key] =
     %*{"dir": "$deps/" & name, "url": url, "commit": commit, "version": ""}
   c.setPathLines(c.pathLines & ("--path:\"" & modPath & "\""))
-  c.saveLock
   c.writeCfg
+  c.lock["nimcfg"] = %c.wholeCfg
+  c.saveLock
   if missing.len > 0:
     echo "deps: next, add each missing requirement with its git URL (a bare name is in ",
       "https://github.com/nim-lang/packages packages.json): ", missing.join(", ")
