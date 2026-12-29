@@ -47,6 +47,7 @@ const
   cfgName = "nim.cfg"
   beginMark = "############# begin Atlas config section ##########"
   endMark = "############# end Atlas config section   ##########"
+  emptySection = [beginMark, "--noNimblePath", endMark, ""]
 
 type Ctx = object
   root: string ## absolute project root
@@ -100,7 +101,7 @@ proc loadLock(root: string): JsonNode =
   if not result.hasKey("items"):
     result["items"] = newJObject()
   if not result.hasKey("nimcfg"):
-    result["nimcfg"] = %*[beginMark, "--noNimblePath", endMark, ""]
+    result["nimcfg"] = %emptySection
 
 proc saveLock(c: Ctx) =
   writeFile(c.root / lockName, c.lock.pretty(2))
@@ -108,16 +109,18 @@ proc saveLock(c: Ctx) =
 proc cfgLines(c: Ctx): seq[string] =
   ## The Atlas section in the lock's copy of nim.cfg, markers included. The copy is the
   ## whole file, as Atlas pins it: `atlas rep` puts it in nim.cfg's place, so a line kept
-  ## only in nim.cfg is lost there. An older lock holds the section alone.
+  ## only in nim.cfg is lost there. An older lock holds the section alone. A lock copy
+  ## with no begin mark has an empty Atlas section.
   let all = c.lock["nimcfg"].getElems.mapIt(it.getStr)
   let first = all.find(beginMark)
   if first < 0:
-    return all
-  for line in all[first .. ^1]:
-    result.add line
-    if line == endMark:
-      break
-  result.add ""
+    result = @emptySection
+  else:
+    for line in all[first .. ^1]:
+      result.add line
+      if line == endMark:
+        break
+    result.add ""
 
 proc pathLines(c: Ctx): seq[string] =
   c.cfgLines.filterIt(it.startsWith("--path:"))
@@ -657,7 +660,20 @@ proc check(c: Ctx): bool =
       c.lock["items"].len,
       " checkouts seen at their locked commit"
 
+proc readyCfg(c: Ctx) =
+  ## Restores a missing nim.cfg from the lock. Refuses an unterminated section because
+  ## rewriting it would discard the project's own lines from nim.cfg and the lock.
+  let path = c.root / cfgName
+  if not fileExists(path):
+    writeFile(path, c.lock["nimcfg"].getElems.mapIt(it.getStr).join("\n"))
+  else:
+    let section = c.cfgSection
+    if beginMark in section and endMark notin section:
+      fail "nim.cfg's Atlas section has no end mark; put the line back, then run this again:\n" &
+        endMark
+
 proc regen(c: var Ctx) =
+  c.readyCfg
   c.writeCfg
   c.lock["nimcfg"] = %c.wholeCfg
   # The recorded nimble file, else the one there now (after a rename).
@@ -773,6 +789,7 @@ proc add(c: var Ctx, url, gitRef, dirArg, pathArg: string, dry: bool) =
       removeDir(abs)
       echo "deps: dry run, nothing written (clone removed)"
     return
+  c.readyCfg
   c.lock["items"][key] =
     %*{"dir": "$deps/" & name, "url": url, "commit": commit, "version": ""}
   c.setPathLines(c.pathLines & ("--path:\"" & modPath & "\""))
