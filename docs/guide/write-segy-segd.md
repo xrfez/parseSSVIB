@@ -29,7 +29,8 @@ library's and chooses the traces, the units and the time axis.
 ## Which file for which reader
 
 Checked on 2026-12-29 with a synthetic shot written as a 10-trace SEG-Y file in each layout.
-Where a reader opened the file, all nine channels compared equal.
+The nine channels of the recording compared equal in every file a reader opened; the tenth trace
+is the computed ground force and was not compared.
 
 | SEG-Y layout | segyio 1.9.16 | ObsPy 1.5.2 |
 |---|---|---|
@@ -47,6 +48,11 @@ are not yet supported”.
 value by field name. Rev 1 keeps clock time to whole seconds, dropping any fraction of the second. See
 [The time axis](#the-time-axis) for the timing fields and [SEG-Y Rev 0](#seg-y-rev-0) for the
 older revision's limits. All layouts preserve the same samples and signs.
+
+Without the shot block the text header still holds the trigger frame, the units and the trace list.
+Lost with it are the weights, the calibrations (the factor and mean of each trace; the text header
+names the scale constants only for physical units) and the file's 47 header bytes. The block is
+binary; the [vendor maps](../../vendormaps/README.md) decode it by field name.
 
 ## Into a folder, under a name made for you
 
@@ -70,6 +76,9 @@ for path in commandLineParams():
 out/0042_20010203T040506Z_vib.sgy
 out/0042_20010203T040506Z_vib.sgd
 ```
+
+The SEG-Y file is the default layout: Rev 2.1 with the [shot block](#the-shot-block). See
+[Which file for which reader](#which-file-for-which-reader) for the readers that open it.
 
 The name is the serial in four digits, the second the recording began, and `_vib`. When you gave
 the exact trigger time ([setTrigger](read-a-file.md#the-trigger)) the name carries that instead:
@@ -124,6 +133,9 @@ for path in commandLineParams():
 ```text
 0001.forces.sgy: record 7001
 ```
+
+The SEG-Y file is the default layout: Rev 2.1 with the [shot block](#the-shot-block). See
+[Which file for which reader](#which-file-for-which-reader) for the readers that open it.
 
 **Units.** Counts by default, and pound-counts for the ground force. `units = vuPhysical` with
 your constants in `scale` writes [physical values](read-a-file.md#units). `removeMean = true`
@@ -231,7 +243,8 @@ sample:
   counts into the written samples;
 - the file's 47 header bytes, verbatim.
 
-It is on by default. Toggling it leaves the standard header fields unchanged. See
+It is on by default. The trace headers and the samples are the same with it or without; the count of
+extended text headers and card 37 of the text header differ. See
 [Which file for which reader](#which-file-for-which-reader) for reader support with and without it.
 
 **Where it is.** In SEG-Y it is the binary stanza `parseSSVIB:Shot v1` of the extended textual
@@ -275,6 +288,9 @@ parseSSVIBShot
   baseplateLb = 6000.0
   traceCode[0] = 21.0
 ```
+
+The SEG-Y file is the default layout: Rev 2.1 with the shot block. See
+[Which file for which reader](#which-file-for-which-reader) for the readers that open it.
 
 **What "unknown" looks like.** An integer that was not given (the file name's number, the serial,
 the `.dat` file number) is 0xFFFFFFFF, and the map leaves it out. A float is NaN, also a constant
