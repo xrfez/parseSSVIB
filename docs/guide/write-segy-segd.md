@@ -2,6 +2,9 @@
 
 ## To a path of your choice
 
+The SEG-Y example writes plain Rev 1. See [Which file for which reader](#which-file-for-which-reader)
+for the readers checked with this layout and the metadata it leaves out.
+
 ```nim
 import std/os
 import parseSEG
@@ -10,19 +13,40 @@ import parseSSVIB
 for path in commandLineParams():
   let shot = readVib(path)
   let rev1 = SegyOutputOptions(revision: SegyRevision(major: 1, minor: 0))
-  shot.writeSegy(path.changeFileExt("sgy"))            # SEG-Y Rev 2.1
-  shot.writeSegy(path.changeFileExt("rev1.sgy"), rev1) # SEG-Y Rev 1
-  shot.writeSegd(path.changeFileExt("sgd"))            # SEG-D Rev 3.0
-  echo "wrote ", path.extractFilename, " three times"
+  shot.writeSegy(path.changeFileExt("sgy"), rev1, VibWriteOptions(vendorLayout: false))
+  shot.writeSegd(path.changeFileExt("sgd")) # SEG-D Rev 3.0
+  echo "wrote SEG-Y and SEG-D for ", path.extractFilename
 ```
 
 ```text
-wrote 0001.VIB three times
+wrote SEG-Y and SEG-D for 0001.VIB
 ```
 
 `writeSegy` and `writeSegd` **replace** a file that is there. The samples are 32-bit floats.
 `SegyOutputOptions` is parseSEG's: import parseSEG when you use it. `VibWriteOptions` is this
 library's and chooses the traces, the units and the time axis.
+
+## Which file for which reader
+
+Checked on 2026-12-29 with a synthetic shot written as a 10-trace SEG-Y file in each layout.
+Where a reader opened the file, all nine channels compared equal.
+
+| SEG-Y layout | segyio 1.9.16 | ObsPy 1.5.2 |
+|---|---|---|
+| Rev 1, `vendorLayout: false` (plain) | Opens | Opens |
+| Rev 0, `vendorLayout: false` (plain) | Opens | Opens |
+| Rev 1 with the shot block | Opens | Refuses |
+| Rev 2.1 with the shot block (default) | Refuses | Refuses |
+| Rev 2.1, `vendorLayout: false` | Refuses | Refuses |
+
+For both Rev 2.1 layouts, segyio reports “trace count inconsistent with file size”. Each trace has
+a second 240-byte header. For every layout it refuses, ObsPy reports “Extended textual headers
+are not yet supported”.
+
+`vendorLayout: false` omits the [shot block](#the-shot-block), which holds every decoded non-sample
+value by field name. Rev 1 keeps clock time to whole seconds, dropping any fraction of the second. See
+[The time axis](#the-time-axis) for the timing fields and [SEG-Y Rev 0](#seg-y-rev-0) for the
+older revision's limits. All layouts preserve the same samples and signs.
 
 ## Into a folder, under a name made for you
 
@@ -185,6 +209,7 @@ Rev 0 knows trace codes 1 to 8 only. The writers keep the codes in the file anyw
 status is unknown, which parseSEG writes together with the code. A reader that checks codes
 against Rev 0 sees those above 8 as undefined. Rev 0 has no extended textual header, so it needs
 `vendorLayout = false`, and `externalConverter` is refused.
+See [Which file for which reader](#which-file-for-which-reader) for the checks with plain Rev 0.
 
 ## SEG-D channel sets
 
@@ -206,8 +231,8 @@ sample:
   counts into the written samples;
 - the file's 47 header bytes, verbatim.
 
-It is on by default. The traces and the standard header fields are the same with it or without:
-`vendorLayout = false` writes the plain file.
+It is on by default. Toggling it leaves the standard header fields unchanged. See
+[Which file for which reader](#which-file-for-which-reader) for reader support with and without it.
 
 **Where it is.** In SEG-Y it is the binary stanza `parseSSVIB:Shot v1` of the extended textual
 header (Rev 1 and later). Card 37 of the text header reads `PARSESSVIB SHOT STANZAS VERSION 1
