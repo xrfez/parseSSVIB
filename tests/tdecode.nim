@@ -16,8 +16,10 @@
 ## `try`, `reuse` fails. With the oversized-file message still `path & " is larger..."`,
 ## `sizeLimit` fails. With `open` left out of the allocation baseline, `reuse` fails on
 ## Windows (`readVibInto` allocCount 10, the name 8).
+## With the reader errors' `{.acyclic.}` pragmas removed, `refusedInThreads` leaves an
+## ORC cycle buffer behind per joined thread.
 
-import std/[math, os, sequtils, strutils]
+import std/[importutils, math, os, sequtils, strutils]
 import parseSSVIB/[decode, types]
 import vibsynth
 
@@ -414,6 +416,50 @@ proc main*() =
         doAssert false, "an interval of 0 was taken"
       except ValueError as e:
         doAssert path notin e.msg, e.msg
+
+  block refusedInThreads:
+    privateAccess(AllocStats)
+    let dir = getTempDir() / ("ssvib-tdecode-threads-" & $getCurrentProcessId())
+    createDir(dir)
+    defer:
+      removeDir(dir)
+    let path = dir / "0042.VIB"
+    let whole = synthVib(SynthVib(afterTrigger: 5))
+
+    type Input = tuple[path: string, data: seq[byte]]
+
+    proc refuse(input: Input) {.thread.} =
+      template expectRefusal(body: untyped) =
+        try:
+          body
+          doAssert false, astToStr(body) & " accepted a malformed file"
+        except VibFormatError:
+          discard
+
+      var shot = VibShot()
+      var buffer: seq[byte] = @[]
+      expectRefusal:
+        discard readVib(input.path)
+      expectRefusal:
+        readVibInto(input.path, shot, buffer)
+      expectRefusal:
+        discard readVibInfo(input.path)
+      expectRefusal:
+        discard parseVib(input.data)
+      expectRefusal:
+        decodeInto(shot, input.data)
+      expectRefusal:
+        discard parseVibInfo(input.data)
+
+    for data in [@[byte('x')], whole[0 ..< 30]]:
+      writeFile(path, data)
+      let before = getAllocStats()
+      for _ in 1 .. 1000:
+        var worker: Thread[Input]
+        createThread(worker, refuse, (path, data))
+        joinThread(worker)
+      let stats = getAllocStats() - before
+      doAssert stats.allocCount == stats.deallocCount, "thread refusals: " & $stats
 
   block interval:
     let d = synthVib(SynthVib(afterTrigger: 5))

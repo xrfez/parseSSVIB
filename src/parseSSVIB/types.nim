@@ -35,15 +35,16 @@ type
     vkSignature ## byte 3 is 11: the record this library decodes
     vkOther ## "VIB" with another byte 3 (6 is known): a different file, not decoded
 
-  VibFormatError* = object of CatchableError
+  # These errors add no ref fields, and the library leaves their inherited parent nil.
+  VibFormatError* {.acyclic.} = object of CatchableError
     ## Not a `.vib` signature record, or bytes that break the format. The message is
     ## plain words.
     offset*: int64 = -1 ## byte offset of the problem in the file; -1 if none
 
-  VibIncompleteError* = object of VibFormatError
+  VibIncompleteError* {.acyclic.} = object of VibFormatError
     ## A partial last frame (a copy cut short), a header cut short, or no frame at all.
 
-  VibWriteError* = object of CatchableError
+  VibWriteError* {.acyclic.} = object of CatchableError
     ## A shot or an option that the SEG-Y or SEG-D writer cannot take.
 
   VibTime* = object
