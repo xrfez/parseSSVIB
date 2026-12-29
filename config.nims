@@ -120,13 +120,5 @@ task apidoc, "Write docs/api.md from the doc comments":
 task fmt, "Format every Nim file with nph (only when no one is editing them)":
   selfExec "r --hints:off --warnings:off tests/tformat.nim --write"
 
-const depsTool = "r --hints:off --warnings:off tools/deps.nim "
-
-task depsStatus, "Show each locked dependency: locked vs checked-out commit":
-  selfExec depsTool & "status"
-
-task depsSync, "Check out every dependency at its locked commit (no Atlas)":
-  selfExec depsTool & "sync"
-
 task depsCheck, "Verify atlas.lock, nim.cfg, the nimble requires and deps/ agree":
-  selfExec depsTool & "check"
+  selfExec "r --hints:off --warnings:off tools/deps.nim check"

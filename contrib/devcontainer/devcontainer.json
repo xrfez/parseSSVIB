@@ -6,7 +6,7 @@
   "remoteUser": "dev",
   "init": true,
   // The dependencies at the commits atlas.lock names, into deps/.
-  "postCreateCommand": "nim depsSync",
+  "postCreateCommand": "atlas rep atlas.lock",
   "customizations": {
     "vscode": { "extensions": ["nimlang.nimlang"] }
   }
