@@ -26,26 +26,22 @@ the system's cache.
 ## Install
 
 [Atlas](https://github.com/nim-lang/atlas) comes with Nim. parseSSVIB needs Nim 2.4 or later
-and parseSEG 0.28.0 or later. In an empty folder:
+and parseSEG 0.28.0 or later. From any folder:
 
 ```sh
 mkdir vibwork
 cd vibwork
 atlas init
 atlas use https://github.com/xrfez/parseSSVIB
-cat > hello.nim << 'EOF'
-import parseSSVIB
-echo "installed ", VibHeaderBytes
-EOF
-nim c -r hello.nim
 ```
 
-It prints `installed 47`. Twelve packages arrive in `deps/` (parseSEG and what it needs), for
-writing SEG, and `nim.cfg` gets their paths. Decoding alone,
-`import parseSSVIB/[decode, types]`, uses the standard library only
-([tests/timports.nim](tests/timports.nim) checks it).
+Save the example below as `vib.nim` in that folder and run `nim c -r vib.nim path/to/0001.VIB`.
 
-Nimble does not work with parseSEG 0.33.0: `leapseconds.nim(380, 35) Error: cannot open file: ../../../data/leapseconds.nif`.
+Atlas puts twelve packages into `deps/` (parseSEG and what it needs, for writing SEG) and their
+paths into `nim.cfg`. Decoding alone, `import parseSSVIB/[decode, types]`, uses the standard
+library only.
+
+Nimble does not work yet: it does not install a file that parseSEG 0.33.0 and earlier read.
 
 ## Example
 
