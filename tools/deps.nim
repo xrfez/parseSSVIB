@@ -27,8 +27,11 @@
 ## it has no local changes; anything else there is refused, untouched.
 ##
 ## In both `nim.cfg` and the lock's copy, Atlas marks must be absent or form one
-## begin/end pair in that order. `check` reports every misplaced set of marks.
-## `regen` and `add` refuse it before writing or cloning. `add --dry` skips this check.
+## begin/end pair in that order. `check` reports marks by line in `nim.cfg` and by
+## array entry in the lock's copy. It suggests `regen` for a stale nimble copy only
+## when both sets of marks are valid.
+## `regen` and `add` refuse misplaced marks before writing or cloning. `add --dry` skips
+## this check.
 ##
 ## Paths written to `nim.cfg` and the lock always use `/`, on every OS: Nim
 ## reads `\` in a quoted `nim.cfg` string as an escape and stops parsing.
@@ -130,9 +133,15 @@ proc pathLines(c: Ctx): seq[string] =
   c.cfgLines.filterIt(it.startsWith("--path:"))
 
 proc setPathLines(c: var Ctx, paths: seq[string]) =
-  ## Rebuilds the lock's nimcfg from `paths` (sorted, as Atlas writes them).
+  ## Rebuilds the lock's nimcfg from `paths` (sorted, as Atlas writes them). What else the
+  ## section holds stays, such as the define of a feature.
+  let others = c.cfgLines.filterIt(
+    it.len > 0 and it notin [beginMark, "--noNimblePath", endMark] and
+      not it.startsWith("--path:")
+  )
   var lines = @[beginMark, "--noNimblePath"]
   lines.add paths.deduplicate.sorted
+  lines.add others
   lines.add [endMark, ""]
   c.lock["nimcfg"] = %lines
 
@@ -611,7 +620,7 @@ proc nimbleCopyCurrent(c: Ctx): bool =
   let copy = c.lock["nimbleFile"]["content"].getElems.mapIt(it.getStr)
   readFile(f).split('\n') == copy
 
-func marksFault(lines: openArray[string], what: string): string =
+func marksFault(lines: openArray[string], what, location: string): string =
   var marks: seq[int] = @[]
   for i, line in lines:
     if line == beginMark or line == endMark:
@@ -622,7 +631,7 @@ func marksFault(lines: openArray[string], what: string): string =
   if valid:
     result = ""
   else:
-    let locations = marks.mapIt("line " & $(it + 1)).join(", ")
+    let locations = marks.mapIt(location & " " & $(it + 1)).join(", ")
     result =
       what & " has Atlas marks at " & locations &
       ". Expected no Atlas marks or exactly one begin mark followed by one end mark."
@@ -632,10 +641,13 @@ proc check(c: Ctx): bool =
   let locked = c.lock["nimcfg"].getElems.mapIt(it.getStr)
   let cfg = c.wholeCfg
   result = true
-  for fault in [marksFault(locked, "atlas.lock's nimcfg"), marksFault(cfg, cfgName)]:
+  for fault in [
+    marksFault(locked, "atlas.lock's nimcfg", "entry"), marksFault(cfg, cfgName, "line")
+  ]:
     if fault.len > 0:
       echo fault
       result = false
+  let marksValid = result
   if result:
     if c.cfgSection != c.cfgLines:
       echo "nim.cfg's Atlas section differs from the lock's nimcfg (fix: deps regen)"
@@ -660,7 +672,8 @@ proc check(c: Ctx): bool =
       echo "entry ", key, " (", dir, ") has no --path line"
       result = false
   if not c.nimbleCopyCurrent:
-    echo "the lock's nimbleFile.content is stale (fix: deps regen)"
+    echo "the lock's nimbleFile.content is stale",
+      (if marksValid: " (fix: deps regen)" else: "")
     result = false
   if not c.requiresAgree:
     result = false
@@ -689,16 +702,17 @@ proc check(c: Ctx): bool =
 
 proc readyCfg(c: Ctx) =
   ## Validate both copies before a rewrite can discard project lines. Restore a
-  ## missing nim.cfg only from a sound lock copy.
+  ## missing nim.cfg only from a sound lock copy and announce the restore.
   let locked = c.lock["nimcfg"].getElems.mapIt(it.getStr)
-  let lockFault = marksFault(locked, "atlas.lock's nimcfg")
+  let lockFault = marksFault(locked, "atlas.lock's nimcfg", "entry")
   if lockFault.len > 0:
     fail lockFault
   let path = c.root / cfgName
   if not fileExists(path):
     writeFile(path, locked.join("\n"))
+    echo "deps: restored nim.cfg from the lock's copy"
   else:
-    let fault = marksFault(c.wholeCfg, cfgName)
+    let fault = marksFault(c.wholeCfg, cfgName, "line")
     if fault.len > 0:
       fail fault
 

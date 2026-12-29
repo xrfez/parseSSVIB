@@ -28,8 +28,12 @@
 ## Skipping validation in `check` hid bad marks behind advice to run `regen`.
 ## Trimming marks rejected ordinary project lines. Checking marks on `add --dry`
 ## refused a preview that should leave both files alone.
+## Rebuilding the Atlas section from paths alone lost its feature define on a real add.
+## With the restore notice removed, regen and a failed add silently restored nim.cfg.
+## Always suggesting regen made check recommend it for damaged marks and a stale nimble copy.
+## Using line labels for both copies reported JSON array positions as lockfile lines.
 
-import std/[json, os, osproc, strutils]
+import std/[json, os, osproc, sequtils, strutils]
 
 type Dep = tuple[key, url, nimble: string]
   ## nimble: the package's own nimble text ("" = none)
@@ -51,6 +55,7 @@ proc main() =
     beginMark = "############# begin Atlas config section ##########"
     endMark = "############# end Atlas config section   ##########"
     emptySection = @[beginMark, "--noNimblePath", endMark, ""]
+    restored = "deps: restored nim.cfg from the lock's copy"
   var n = 0
 
   proc run(args: string): (string, int) =
@@ -114,6 +119,8 @@ proc main() =
       (o, c) = run("regen --root:" & quoteShell(root))
       doAssert c == 0 and readFile(root / "nim.cfg") == whole,
         "regen changed the project's own lines:\n" & o
+      doAssert restored notin o.splitLines,
+        "regen reported a restore for an existing file:\n" & o
       var locked: seq[string]
       for line in parseFile(root / "atlas.lock")["nimcfg"]:
         locked.add line.getStr
@@ -126,6 +133,8 @@ proc main() =
       (o, c) = run("regen --root:" & quoteShell(root))
       doAssert c == 0 and readFile(root / "nim.cfg") == whole,
         "regen did not restore a missing nim.cfg:\n" & o
+      doAssert o.splitLines.count(restored) == 1,
+        "regen missed the restore notice:\n" & o
       doAssert readFile(root / "atlas.lock") == lockText, "regen changed the lock"
 
       (o, c) = check("", @[])
@@ -316,11 +325,18 @@ proc main() =
     doAssert " -> deps/foo," in o, "add cut the path at RUNNER~1:\n" & o
     doAssert "NOT IN THE LOCK" in o, "add counted b/foo as the package itself:\n" & o
 
+    # A real add keeps the project's own lines and the Atlas section's feature define.
     for gone in [false, true]:
-      discard check("", @[])
+      discard check("requires \"winim\"\n", @[("winim", winim, "")])
       let root = fx / ("p" & $n)
       let own = "--path:\"src\"\n"
-      writeFile(root / "nim.cfg", own & readFile(root / "nim.cfg"))
+      let define = "--define:\"feature.foo.x\""
+      let before =
+        own & readFile(root / "nim.cfg").replace(endMark, define & "\n\n" & endMark)
+      writeFile(root / "nim.cfg", before)
+      let given = parseFile(root / "atlas.lock")
+      given["nimcfg"] = %before.split("\n")
+      writeFile(root / "atlas.lock", given.pretty(2))
       (o, c) = run("regen --root:" & quoteShell(root))
       doAssert c == 0, o
       if gone:
@@ -330,10 +346,31 @@ proc main() =
       let cfg = readFile(root / "nim.cfg")
       doAssert cfg.startsWith(own) and "--path:\"deps/foo\"" in cfg,
         "add did not keep project lines, nim.cfg gone = " & $gone & ":\n" & cfg
+      doAssert cfg.count(define) == 1, "add lost the section's define:\n" & cfg
+      doAssert cfg.splitLines ==
+        @[
+          own.strip, beginMark, "--noNimblePath", "--path:\"deps/foo\"",
+          "--path:\"deps/winim\"", define, endMark, "",
+        ], "add duplicated Atlas section lines or kept blank entries:\n" & cfg
       var locked: seq[string] = @[]
       for line in parseFile(root / "atlas.lock")["nimcfg"]:
         locked.add line.getStr
       doAssert locked.join("\n") == cfg, "add saved a different config in the lock"
+
+    block failedAddAfterRestore:
+      discard check("", @[])
+      let root = fx / ("p" & $n)
+      let cfgPath = root / "nim.cfg"
+      let original = readFile(cfgPath)
+      removeFile(cfgPath)
+      (o, c) = run(
+        "add " & quoteShell(repo) & " --ref:missing-test-ref --root:" & quoteShell(root)
+      )
+      doAssert c == 1 and "nothing was changed" in o and readFile(cfgPath) == original,
+        "add did not restore nim.cfg before the checkout failed:\n" & o
+      let lines = o.splitLines
+      doAssert lines[0] == restored and lines.count(restored) == 1,
+        "failed add missed the restore notice:\n" & o
 
     block atlasMarks:
       const
@@ -342,6 +379,13 @@ proc main() =
         lockMarks = "atlas.lock's nimcfg has Atlas marks at "
         rule =
           "Expected no Atlas marks or exactly one begin mark followed by one end mark."
+        stale = "the lock's nimbleFile.content is stale"
+      discard check("", @[])
+      let staleRoot = fx / ("p" & $n)
+      writeFile(staleRoot / "proj.nimble", "# edited\n")
+      (o, c) = run("check --root:" & quoteShell(staleRoot))
+      doAssert c == 1 and (stale & " (fix: deps regen)") in o.splitLines,
+        "check missed the stale nimble copy or its repair advice:\n" & o
       for (cfg, locked, fault) in [
         (@[beginMark, own], emptySection, fileMarks & "line 1"),
         (@[endMark, own, beginMark], emptySection, fileMarks & "line 1, line 3"),
@@ -366,11 +410,12 @@ proc main() =
           emptySection,
           fileMarks & "line 1, line 3, line 5, line 7",
         ),
-        (emptySection, @[own, beginMark], lockMarks & "line 2"),
+        (emptySection, @[own, beginMark], lockMarks & "entry 2"),
+        (emptySection, @[own, endMark, own, beginMark], lockMarks & "entry 2, entry 4"),
         (
           emptySection,
           @[beginMark] & emptySection,
-          lockMarks & "line 1, line 2, line 4",
+          lockMarks & "entry 1, entry 2, entry 4",
         ),
       ]:
         discard check("", @[])
@@ -381,10 +426,14 @@ proc main() =
         let cfgText = cfg.join("\n")
         writeFile(root / "atlas.lock", lockText)
         writeFile(root / "nim.cfg", cfgText)
+        writeFile(root / "proj.nimble", "# edited\n")
         for cmd in ["check", "regen", "add " & quoteShell(repo)]:
           (o, c) = run(cmd & " --root:" & quoteShell(root))
           doAssert c == 1 and (fault & ". " & rule) in o,
             cmd & " missed " & fault & ":\n" & o
+          if cmd == "check":
+            doAssert stale in o.splitLines,
+              "check missed the stale nimble copy without repair advice:\n" & o
           doAssert "fix: deps regen" notin o, "check suggested a refused regen:\n" & o
           doAssert readFile(root / "nim.cfg") == cfgText and
             readFile(root / "atlas.lock") == lockText, cmd & " changed a file"
@@ -397,10 +446,10 @@ proc main() =
       writeFile(root / "atlas.lock", lock.pretty)
       writeFile(root / "nim.cfg", endMark)
       (o, c) = run("check --root:" & quoteShell(root))
-      doAssert c == 1 and (fileMarks & "line 1") in o and (lockMarks & "line 2") in o,
+      doAssert c == 1 and (fileMarks & "line 1") in o and (lockMarks & "entry 2") in o,
         "check missed one of two faults:\n" & o
       (o, c) = run("regen --root:" & quoteShell(root))
-      doAssert c == 1 and (lockMarks & "line 2") in o,
+      doAssert c == 1 and (lockMarks & "entry 2") in o,
         "regen missed the lock fault:\n" & o
       removeFile(root / "nim.cfg")
       (o, c) = run("regen --root:" & quoteShell(root))
