@@ -26,6 +26,10 @@
 ## lock entry) is reused by the same `add` when its origin is the same URL and
 ## it has no local changes; anything else there is refused, untouched.
 ##
+## In both `nim.cfg` and the lock's copy, Atlas marks must be absent or form one
+## begin/end pair in that order. `check` reports every misplaced set of marks.
+## `regen` and `add` refuse it before writing or cloning. `add --dry` skips this check.
+##
 ## Paths written to `nim.cfg` and the lock always use `/`, on every OS: Nim
 ## reads `\` in a quoted `nim.cfg` string as an escape and stops parsing.
 ##
@@ -607,16 +611,39 @@ proc nimbleCopyCurrent(c: Ctx): bool =
   let copy = c.lock["nimbleFile"]["content"].getElems.mapIt(it.getStr)
   readFile(f).split('\n') == copy
 
+func marksFault(lines: openArray[string], what: string): string =
+  var marks: seq[int] = @[]
+  for i, line in lines:
+    if line == beginMark or line == endMark:
+      marks.add i
+  var valid = marks.len == 0
+  if marks.len == 2:
+    valid = lines[marks[0]] == beginMark and lines[marks[1]] == endMark
+  if valid:
+    result = ""
+  else:
+    let locations = marks.mapIt("line " & $(it + 1)).join(", ")
+    result =
+      what & " has Atlas marks at " & locations &
+      ". Expected no Atlas marks or exactly one begin mark followed by one end mark."
+
 proc check(c: Ctx): bool =
   ## True when the lock, nim.cfg and deps/ agree; prints every problem.
+  let locked = c.lock["nimcfg"].getElems.mapIt(it.getStr)
+  let cfg = c.wholeCfg
   result = true
-  if c.cfgSection != c.cfgLines:
-    echo "nim.cfg's Atlas section differs from the lock's nimcfg (fix: deps regen)"
-    result = false
-  elif c.wholeCfg != c.lock["nimcfg"].getElems.mapIt(it.getStr):
-    echo "nim.cfg differs from the lock's nimcfg outside the Atlas section, and `atlas rep`",
-      " would put the lock's in its place (fix: deps regen)"
-    result = false
+  for fault in [marksFault(locked, "atlas.lock's nimcfg"), marksFault(cfg, cfgName)]:
+    if fault.len > 0:
+      echo fault
+      result = false
+  if result:
+    if c.cfgSection != c.cfgLines:
+      echo "nim.cfg's Atlas section differs from the lock's nimcfg (fix: deps regen)"
+      result = false
+    elif cfg != locked:
+      echo "nim.cfg differs from the lock's nimcfg outside the Atlas section, and `atlas rep`",
+        " would put the lock's in its place (fix: deps regen)"
+      result = false
   for p in c.pathLines:
     let dir = p["--path:".len .. ^1].strip(chars = {'"'})
     if '\\' in dir:
@@ -661,16 +688,19 @@ proc check(c: Ctx): bool =
       " checkouts seen at their locked commit"
 
 proc readyCfg(c: Ctx) =
-  ## Restores a missing nim.cfg from the lock. Refuses an unterminated section because
-  ## rewriting it would discard the project's own lines from nim.cfg and the lock.
+  ## Validate both copies before a rewrite can discard project lines. Restore a
+  ## missing nim.cfg only from a sound lock copy.
+  let locked = c.lock["nimcfg"].getElems.mapIt(it.getStr)
+  let lockFault = marksFault(locked, "atlas.lock's nimcfg")
+  if lockFault.len > 0:
+    fail lockFault
   let path = c.root / cfgName
   if not fileExists(path):
-    writeFile(path, c.lock["nimcfg"].getElems.mapIt(it.getStr).join("\n"))
+    writeFile(path, locked.join("\n"))
   else:
-    let section = c.cfgSection
-    if beginMark in section and endMark notin section:
-      fail "nim.cfg's Atlas section has no end mark; put the line back, then run this again:\n" &
-        endMark
+    let fault = marksFault(c.wholeCfg, cfgName)
+    if fault.len > 0:
+      fail fault
 
 proc regen(c: var Ctx) =
   c.readyCfg
@@ -697,6 +727,8 @@ proc add(c: var Ctx, url, gitRef, dirArg, pathArg: string, dry: bool) =
   let abs = c.root / dir
   if c.isMounted(dir):
     fail dir & " is a bind mount"
+  if not dry:
+    c.readyCfg
   var reused = false
   if dirExists(abs) and toSeq(walkDir(abs)).len > 0:
     # Left by an add that stopped before writing the lock? Reuse it only when it is
@@ -789,7 +821,6 @@ proc add(c: var Ctx, url, gitRef, dirArg, pathArg: string, dry: bool) =
       removeDir(abs)
       echo "deps: dry run, nothing written (clone removed)"
     return
-  c.readyCfg
   c.lock["items"][key] =
     %*{"dir": "$deps/" & name, "url": url, "commit": commit, "version": ""}
   c.setPathLines(c.pathLines & ("--path:\"" & modPath & "\""))
