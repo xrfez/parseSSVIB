@@ -570,36 +570,40 @@ proc requiresAgree(c: Ctx): bool =
 proc status(c: Ctx) =
   for key, item in c.lock["items"]:
     let dir = item.dirOf
+    let abs = c.root / dir
+    let linked = symlinkExists(abs) or symlinkExists(c.root / "deps")
     let locked = item["commit"].getStr
     var line =
       key.alignLeft(16) & " " & dir.alignLeft(24) & " lock " &
       locked[0 ..< min(10, locked.len)]
-    if not isRepo(c.root / dir):
+    if not isRepo(abs):
       line.add(
-        if isDangling(c.root / dir):
+        if isDangling(abs):
           "  DANGLING LINK (remove it, then run sync)"
         else:
           "  MISSING (run sync)"
       )
     else:
-      let (head, code) = git("-C", c.root / dir, "rev-parse", "HEAD")
+      let (head, code) = git("-C", abs, "rev-parse", "HEAD")
       if code != 0:
         line.add "  git cannot say its commit: " & head
       else:
         line.add " head " & head[0 ..< 10]
         if c.isMounted(dir):
-          let branch = git("-C", c.root / dir, "branch", "--show-current").output
+          let branch = git("-C", abs, "branch", "--show-current").output
           line.add "  [MOUNTED live repo" &
             (if branch.len > 0: ", branch " & branch else: "") & "]"
         elif head != locked:
           line.add(
-            if symlinkExists(c.root / dir):
+            if linked:
               "  MISMATCH (a link: move it yourself)"
             else:
               "  MISMATCH (run sync)"
           )
-        if git("-C", c.root / dir, "status", "--porcelain").output.len > 0:
+        if git("-C", abs, "status", "--porcelain").output.len > 0:
           line.add "  [dirty]"
+    if linked:
+      line.add "  [LINK: sync leaves it]"
     echo line
 
 proc requireLocalDeps(c: Ctx) =

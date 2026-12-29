@@ -576,6 +576,17 @@ proc main() =
 
       if linked:
         doAssert "move it yourself" in o, "check sent a link's owner to sync:\n" & o
+        # Removing the marker makes a linked checkout at its locked commit look ordinary.
+        proc linkedStatus(commit: string): tuple[output: string, code: int] =
+          let path = atRoot / "atlas.lock"
+          let before = readFile(path)
+          writeFile(path, before.replace(head.strip, commit))
+          result = run("status --root:" & quoteShell(atRoot))
+          writeFile(path, before)
+
+        (o, c) = linkedStatus(now.strip)
+        doAssert c == 0 and "[LINK: sync leaves it]" in o,
+          "status missed the link at its locked commit:\n" & o
         # The link leads nowhere: named as that, by check and by sync.
         removeFile(dep)
         createSymlink(fx / "nowhere", dep)
@@ -598,6 +609,12 @@ proc main() =
           execCmdEx("git -C " & quoteShell(other / "foo") & " branch --show-current")
         doAssert keptCode == 0 and kept.strip == "main",
           "another tree's checkout was moved: " & kept
+        (o, c) = linkedStatus(gitAt(other / "foo", "rev-parse HEAD"))
+        doAssert c == 0 and "[LINK: sync leaves it]" in o,
+          "status missed the deps/ link at its locked commit:\n" & o
+        (o, c) = linkedStatus(head.strip)
+        doAssert c == 0 and "MISMATCH (a link: move it yourself)" in o,
+          "status sent the owner of the deps/ link to sync:\n" & o
 
         # Removing either link guard lets add detach the temporary linked clone at the tag.
         discard check("", @[])
@@ -738,6 +755,8 @@ proc main() =
               "add used the wrong commit"
             (o, c) = run("status" & addRootArg)
             doAssert c == 0 and " head " & expected[0 ..< 10] in o, o
+            doAssert "[LINK:" notin o,
+              "status marked an ordinary checkout as a link:\n" & o
             (o, c) = run("check" & addRootArg)
             doAssert "git cannot say its commit" notin o, o
             (o, c) = run("sync" & addRootArg)
