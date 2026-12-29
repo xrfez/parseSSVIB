@@ -8,48 +8,73 @@ compatibility and [What an error means](../limits.md#what-an-error-means) for re
 
 ```nim
 import std/[algorithm, exitprocs, os, strutils]
-import parseSEG
-import parseSSVIB
-
+import parseSEG, parseSSVIB
 let rev1 = SegyOutputOptions(revision: SegyRevision(major: 1, minor: 0))
 let plain = VibWriteOptions(vendorLayout: false)
 var paths: seq[string] = @[]
+var written, refused: int
+
+proc collect(folder: string) =
+  try:
+    for kind, path in walkDir(folder, checkDir = true):
+      if kind == pcDir:
+        collect(path)
+      elif kind == pcFile and path.splitFile.ext.cmpIgnoreCase(".vib") == 0:
+        paths.add(path)
+  except OSError as e:
+    stderr.writeLine(folder, ": ", osErrorMsg(OSErrorCode(e.errorCode)).strip)
+    inc refused
+
 for arg in commandLineParams():
   if dirExists(arg):
-    for path in walkDirRec(arg):
-      paths.add(path)
+    collect(arg)
   else:
     paths.add(arg)
 paths.sort()
-
-var written, refused: int
 for path in paths:
-  if path.splitFile.ext.cmpIgnoreCase(".vib") == 0:
-    try:
-      let serial = serialFromPath(path.absolutePath.normalizedPath)
-      if serial < 0:
-        raise newException(ValueError,
-          "controller serial missing. Use <serial>/<date>/ or supply the serial in the program")
-      let dest = readVib(path).writeSegyTo("segy", serial, rev1, plain)
-      echo path.extractFilename, " -> ", dest
-      inc written
-    except CatchableError as e:
-      var reason = e.msg
-      reason.removeSuffix(": " & path) # An open error can repeat the input path.
-      let prefix = if path in reason: "" else: path & ": "
-      stderr.writeLine(prefix, reason)
-      inc refused
-echo written, " written, ", refused, " refused"
-setProgramResult(ord(refused > 0))
+  try:
+    let shot = readVib(path)
+    let serial = serialFromPath(path.absolutePath.normalizedPath)
+    if serial < 0:
+      raise newException(ValueError, "controller serial missing. Use <serial>/<date>/")
+    echo path.extractFilename, " -> ", shot.writeSegyTo("segy", serial, rev1, plain)
+    inc written
+  except CatchableError as e:
+    let label = path & ": "
+    let named = e.msg.startsWith(label) or e.msg.startsWith("cannot read " & label)
+    stderr.writeLine(if named: "" else: label, e.msg)
+    inc refused
+if written == 0 and refused == 0:
+  stderr.writeLine("No input files named or .vib files found")
+else:
+  echo written, " written, ", refused, " refused"
+setProgramResult(ord(written == 0 or refused > 0))
 ```
 
-With one complete file, one cut short, and one of another kind, the program exits with status 1.
+The program searches folders recursively for files ending in `.vib` (ignoring case).
+It tries every file named on the command line, regardless of its extension, and counts
+a folder it cannot open as a refusal. With no files to try and no refusals, it prints
+one line to stderr and exits with status 1.
+
+With one complete file, one cut short, one empty file, and one of another kind, the
+program exits with status 1.
 
 ```console
 0001.VIB -> segy/1234_20010203T040506Z_vib.sgy
 1234/20010203/0002.Vib: the file ends 9 bytes into a frame: a copy cut short
-1234/20010203/0003.vib: a .vib file of another kind (6 values per record, 36-byte records): not a signature record
-1 written, 2 refused
+1234/20010203/0003.vib: the file is empty: not a .vib file (it must start with VIB)
+1234/20010203/0004.vib: a .vib file of another kind (6 values per record, 36-byte records): not a signature record
+1 written, 3 refused
+```
+
+On a repeat run, the program preserves the existing output and exits with status 1.
+
+```console
+1234/20010203/0001.VIB: vib file 1: the output file segy/1234_20010203T040506Z_vib.sgy exists and is not overwritten
+1234/20010203/0002.Vib: the file ends 9 bytes into a frame: a copy cut short
+1234/20010203/0003.vib: the file is empty: not a .vib file (it must start with VIB)
+1234/20010203/0004.vib: a .vib file of another kind (6 values per record, 36-byte records): not a signature record
+0 written, 4 refused
 ```
 
 With two complete files in `0042/20010203/`, the program exits with status 0.
@@ -60,7 +85,6 @@ With two complete files in `0042/20010203/`, the program exits with status 0.
 2 written, 0 refused
 ```
 
-On a repeat run, the program refuses existing output paths and preserves their files.
 Save it as `dayfolder.nim` and run `nim c -r -d:release dayfolder.nim /path/to/day`.
 If your folders use a different layout, change the `let serial = ...` line to look up the
 controller's actual serial for each path.
