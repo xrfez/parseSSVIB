@@ -49,7 +49,8 @@ value by field name. Rev 1 keeps clock time to whole seconds, dropping any fract
 [The time axis](#the-time-axis) for the timing fields and [SEG-Y Rev 0](#seg-y-rev-0) for the
 older revision's limits. All layouts preserve the same samples and signs.
 
-Without the shot block the text header still holds the trigger frame, the units and the trace list.
+Without the shot block the text header this library writes still holds the trigger frame when it is
+known, the units and the trace list; a text of your own holds what you put there.
 Lost with it are the weights, the factor and mean of each trace (the text header names the scale
 constants for physical units and for the external converter only) and the file's 47 header bytes.
 The block is binary; the [vendor maps](../../vendormaps/README.md) decode it by field name.
