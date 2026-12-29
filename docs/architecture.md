@@ -96,5 +96,5 @@ The guards:
 `atlas.lock` pins them, and `atlas rep atlas.lock` fetches them into `deps/` (Atlas comes with Nim;
 `atlas use` and `atlas pin` add one). `nim depsCheck` compares `deps/`, `nim.cfg` and the lock. It
 also wants every `requires`, the locked packages' own included, in the lock, and every lock entry
-required. After a change to `nim.cfg` or the nimble file, `nim r tools/deps.nim regen` renews the
-lock's copies of both. The header of `tools/deps.nim` says how to leave out what is never built.
+required. After a change to the nimble file, or to `nim.cfg` outside its Atlas section, `nim r tools/deps.nim
+regen` renews the lock's copies of both; the section itself is written anew from the lock. The header of `tools/deps.nim` says how to leave out what is never built.

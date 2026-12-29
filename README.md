@@ -67,7 +67,8 @@ agents.
 ## Developing
 
 Fill `deps/` with `atlas rep atlas.lock` (Atlas comes with Nim). It also puts back the lock's copies
-of nim.cfg and the nimble file: commit your own changes to them first. To build and test in a
+of nim.cfg and the nimble file: record your own changes to them first with `nim r tools/deps.nim regen`,
+and a new library with `atlas use`, then `atlas pin`. To build and test in a
 container, with nothing installed but Docker or an editor that supports dev containers, see
 [contrib/devcontainer/README.md](contrib/devcontainer/README.md).
 
