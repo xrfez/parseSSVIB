@@ -133,3 +133,7 @@ if posixTime(t) >= w.lo and posixTime(t) <= w.hi:      # right
 
 **Writing over a file.** `writeSegy(path)` and `writeSegd(path)` replace it; `writeSegyTo` and
 `writeSegdTo` refuse.
+
+**Compiling with Nimble.** It stops in parseSEG 0.33.0:
+`leapseconds.nim(380, 35) Error: cannot open file: ../../../data/leapseconds.nif`.
+Nimble does not install a file parseSEG reads. Use Atlas, as [Install](../README.md#install) shows.
