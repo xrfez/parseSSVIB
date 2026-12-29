@@ -30,7 +30,8 @@
 ## begin/end pair in that order. `check` reports marks by line in `nim.cfg` and by
 ## array entry in the lock's copy. It suggests `regen` for a stale nimble copy only
 ## when both sets of marks are valid.
-## `regen` and `add` refuse it before writing or cloning. `add --dry` skips this check.
+## `regen` and `add` refuse misplaced marks before writing or cloning. `add --dry` skips
+## this check.
 ##
 ## Paths written to `nim.cfg` and the lock always use `/`, on every OS: Nim
 ## reads `\` in a quoted `nim.cfg` string as an escape and stops parsing.
