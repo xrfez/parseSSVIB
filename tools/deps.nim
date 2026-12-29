@@ -602,11 +602,14 @@ proc status(c: Ctx) =
           line.add "  [dirty]"
     echo line
 
-proc sync(c: Ctx) =
-  ## Puts every unmounted entry at its locked commit. Never discards local changes.
+proc requireLocalDeps(c: Ctx) =
   if symlinkExists(c.root / "deps"):
     fail "deps/ is a symbolic link: its checkouts are another tree's, and sync would move them. " &
       "Make it a folder of its own first"
+
+proc sync(c: Ctx) =
+  ## Puts every unmounted entry at its locked commit. Never discards local changes.
+  c.requireLocalDeps
   for key, item in c.lock["items"]:
     let dir = item.dirOf
     let abs = c.root / dir
@@ -788,6 +791,9 @@ proc add(c: var Ctx, url, gitRef, dirArg, pathArg: string, dry: bool) =
       fail dir & " is the place of " & other &
         " in the lock: use another --dir:NAME. Nothing was changed"
   if not dry:
+    c.requireLocalDeps
+    if symlinkExists(abs):
+      fail dir & " is a symbolic link (somebody's repository)"
     c.readyCfg
   var reused = false
   if dirExists(abs) and toSeq(walkDir(abs)).len > 0:

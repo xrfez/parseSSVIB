@@ -569,6 +569,11 @@ proc main() =
         "sync, with a link = " & $linked & ":\n" & o
       (o, c) = run("check --root:" & quoteShell(atRoot))
       doAssert ("note: " in o) == linked, "check after sync:\n" & o
+      proc gitAt(dir, args: string): string =
+        let (output, code) = execCmdEx("git " & args, workingDir = dir)
+        doAssert code == 0, output
+        result = output.strip
+
       if linked:
         doAssert "move it yourself" in o, "check sent a link's owner to sync:\n" & o
         # The link leads nowhere: named as that, by check and by sync.
@@ -593,13 +598,57 @@ proc main() =
           execCmdEx("git -C " & quoteShell(other / "foo") & " branch --show-current")
         doAssert keptCode == 0 and kept.strip == "main",
           "another tree's checkout was moved: " & kept
+
+        # Removing either link guard lets add detach the temporary linked clone at the tag.
+        discard check("", @[])
+        let linkRoot = fx / ("p" & $n)
+        let linkDeps = linkRoot / "deps"
+        let linkLock = linkRoot / "atlas.lock"
+        let linkCfg = linkRoot / "nim.cfg"
+        let originalLock = readFile(linkLock)
+        let originalCfg = readFile(linkCfg)
+        let checkout = other / "foo"
+        let tip = gitAt(checkout, "rev-parse HEAD")
+        discard gitAt(checkout, "tag add-link-target " & head.strip)
+        removeDir(linkDeps)
+        createSymlink(other, linkDeps)
+        let args = "add " & quoteShell(repo.replace('\\', '/'))
+        let rootArg = " --root:" & quoteShell(linkRoot)
+        var failures: seq[string] = @[]
+        (o, c) = run(args & " --dir:absent" & rootArg)
+        if c != 1 or "deps/ is a symbolic link" notin o or dirExists(other / "absent"):
+          failures.add "add did not refuse the deps/ link before cloning:\n" & o
+          writeFile(linkLock, originalLock)
+          writeFile(linkCfg, originalCfg)
+        for parentLink in [true, false]:
+          if not parentLink:
+            removeFile(linkDeps)
+            createDir(linkDeps)
+            createSymlink(checkout, linkDeps / "foo")
+          let link = if parentLink: "deps/" else: "deps/foo"
+          let kind = if parentLink: "deps/" else: "checkout"
+          for flags in [
+            " --dry", " --dry --ref:add-link-target", "", " --ref:add-link-target"
+          ]:
+            (o, c) = run(args & flags & rootArg)
+            if "--dry" in flags:
+              if c != 0:
+                failures.add "add --dry refused the " & kind & " link:\n" & o
+            elif c != 1 or link & " is a symbolic link" notin o:
+              failures.add "add did not refuse the " & kind & " link (exit " & $c &
+                "):\n" & o
+            if gitAt(checkout, "rev-parse HEAD") != tip or
+                gitAt(checkout, "branch --show-current") != "main":
+              failures.add "add moved the " & kind & " link's target"
+              discard gitAt(checkout, "checkout -q main")
+            if readFile(linkLock) != originalLock or readFile(linkCfg) != originalCfg:
+              failures.add "add rewrote the lock or nim.cfg through the " & kind &
+                " link"
+              writeFile(linkLock, originalLock)
+              writeFile(linkCfg, originalCfg)
+        doAssert failures.len == 0, failures.join("\n")
       else:
         # Without explicit checkout scope, Git discovers the project beyond the damaged HEAD.
-        proc gitAt(dir, args: string): string =
-          let (output, code) = execCmdEx("git " & args, workingDir = dir)
-          doAssert code == 0, output
-          result = output.strip
-
         let url = repo.replace('\\', '/')
         let gitCommit =
           "-c user.email=t@t -c user.name=t -c commit.gpgsign=false commit -qm "
