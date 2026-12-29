@@ -29,8 +29,8 @@ library's and chooses the traces, the units and the time axis.
 ## Which file for which reader
 
 Checked on 2026-12-29 with a synthetic shot written as a 10-trace SEG-Y file in each layout.
-The nine channels of the recording compared equal in every file a reader opened; the tenth trace
-is the computed ground force and was not compared.
+The samples of all ten traces, nine recorded channels and the computed ground force, and each
+trace's sample interval were equal in every file a reader opened.
 
 | SEG-Y layout | segyio 1.9.16 | ObsPy 1.5.2 |
 |---|---|---|
@@ -50,9 +50,9 @@ value by field name. Rev 1 keeps clock time to whole seconds, dropping any fract
 older revision's limits. All layouts preserve the same samples and signs.
 
 Without the shot block the text header still holds the trigger frame, the units and the trace list.
-Lost with it are the weights, the calibrations (the factor and mean of each trace; the text header
-names the scale constants only for physical units) and the file's 47 header bytes. The block is
-binary; the [vendor maps](../../vendormaps/README.md) decode it by field name.
+Lost with it are the weights, the factor and mean of each trace (the text header names the scale
+constants for physical units and for the external converter only) and the file's 47 header bytes.
+The block is binary; the [vendor maps](../../vendormaps/README.md) decode it by field name.
 
 ## Into a folder, under a name made for you
 
@@ -77,8 +77,8 @@ out/0042_20010203T040506Z_vib.sgy
 out/0042_20010203T040506Z_vib.sgd
 ```
 
-The SEG-Y file is the default layout: Rev 2.1 with the [shot block](#the-shot-block). See
-[Which file for which reader](#which-file-for-which-reader) for the readers that open it.
+This is the default layout, Rev 2.1 with the [shot block](#the-shot-block): segyio and ObsPy refuse it.
+[Which file for which reader](#which-file-for-which-reader) has the call they open.
 
 The name is the serial in four digits, the second the recording began, and `_vib`. When you gave
 the exact trigger time ([setTrigger](read-a-file.md#the-trigger)) the name carries that instead:
@@ -134,8 +134,8 @@ for path in commandLineParams():
 0001.forces.sgy: record 7001
 ```
 
-The SEG-Y file is the default layout: Rev 2.1 with the [shot block](#the-shot-block). See
-[Which file for which reader](#which-file-for-which-reader) for the readers that open it.
+This is the default layout, Rev 2.1 with the [shot block](#the-shot-block): segyio and ObsPy refuse it.
+[Which file for which reader](#which-file-for-which-reader) has the call they open.
 
 **Units.** Counts by default, and pound-counts for the ground force. `units = vuPhysical` with
 your constants in `scale` writes [physical values](read-a-file.md#units). `removeMean = true`
@@ -289,8 +289,8 @@ parseSSVIBShot
   traceCode[0] = 21.0
 ```
 
-The SEG-Y file is the default layout: Rev 2.1 with the shot block. See
-[Which file for which reader](#which-file-for-which-reader) for the readers that open it.
+This is the default layout, Rev 2.1 with the [shot block](#the-shot-block): segyio and ObsPy refuse it.
+[Which file for which reader](#which-file-for-which-reader) has the call they open.
 
 **What "unknown" looks like.** An integer that was not given (the file name's number, the serial,
 the `.dat` file number) is 0xFFFFFFFF, and the map leaves it out. A float is NaN, also a constant
