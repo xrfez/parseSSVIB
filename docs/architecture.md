@@ -18,8 +18,8 @@ How the code is laid out and why. Keep it true: change it in the same commit as 
 `traceplan` and `shotblock` are not for callers. `toseg` exports their public names one by one.
 
 Beside `src/`: `vendormaps/` describes the shot block to parseSEG, `bench/` measures the decoder,
-`tools/deps.nim` keeps the dependencies, and `tools/apidoc.nim` writes `docs/api.md` from the doc
-comments (`nim apidoc`).
+`tools/deps.nim` checks the dependencies against `atlas.lock`, and `tools/apidoc.nim` writes
+`docs/api.md` from the doc comments (`nim apidoc`).
 
 ## Layers and import rules
 
@@ -77,7 +77,7 @@ The guards:
 | `tfuzz.nim` | hostile input raises nothing but `VibFormatError` |
 | `tformat.nim` | every Nim file is formatted as `nim fmt` leaves it |
 | `tpages.nim` | the README and the pages of `docs/`: links, whole examples that compile and run, and `api.md` as `nim apidoc` writes it |
-| `tdeps.nim` | `tools/deps.nim` finds a lock that does not match the requirements |
+| `tdeps.nim` | `tools/deps.nim`: `check` finds a lock that does not match the requirements, `nim.cfg` or `deps/`; `regen` keeps the project's own lines of `nim.cfg`; nothing else is a command |
 | `tcontainer.nim` | `contrib/devcontainer` keeps up with CI, and the README links to it |
 | `tfuzzreplay.nim` | the fuzz target compiles and runs on its synthetic inputs |
 | `tfuzztargets.nim` | each fuzz target passes `nim check` in every build its header tells of |
@@ -93,7 +93,8 @@ The guards:
 
 ## Dependencies
 
-`atlas.lock` pins them. `nim depsStatus` and `nim depsCheck` compare `deps/`, `nim.cfg` and the
-lock. `nim depsCheck` also wants every `requires`, the locked packages' own included, in the lock,
-and every lock entry required. The header of `tools/deps.nim` says how to leave out what is never
-built.
+`atlas.lock` pins them, and `atlas rep atlas.lock` fetches them into `deps/` (Atlas comes with Nim;
+`atlas use` and `atlas pin` add one). `nim depsCheck` compares `deps/`, `nim.cfg` and the lock. It
+also wants every `requires`, the locked packages' own included, in the lock, and every lock entry
+required. After a change to `nim.cfg` or the nimble file, `nim r tools/deps.nim regen` renews the
+lock's copies of both. The header of `tools/deps.nim` says how to leave out what is never built.

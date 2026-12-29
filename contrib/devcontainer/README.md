@@ -6,7 +6,7 @@ clang for the libFuzzer target. CI builds it and runs the tests in it; to work i
 - `Dockerfile`: Ubuntu 24.04, gcc and clang, git, and Nim 2.4.4 (the version CI uses) with atlas, nimble
   and nph, the formatter (on x86-64; nph has no program for arm64, such as Apple's processors).
 - `devcontainer.json`: opens the repository in that container (VS Code, Cursor, or any editor
-  that reads devcontainer files) and fetches the dependencies.
+  that reads devcontainer files) and fetches the dependencies (`atlas rep atlas.lock`).
 
 ## With an editor that supports dev containers
 
@@ -23,7 +23,10 @@ The same on Linux, macOS (Intel and Apple) and Windows (PowerShell):
 
     docker build -t parsessvib-dev contrib/devcontainer
     docker run --rm -it -v "${PWD}:/src" -w /src parsessvib-dev bash
-    nim depsSync                # the dependencies, at the commits atlas.lock names
+    atlas rep atlas.lock        # the dependencies, at the commits atlas.lock names
+
+`atlas rep` also puts back the lock's copies of `nim.cfg` and the nimble file: commit your own changes
+to them first. An editor that opens the container runs it once, when it makes the container.
 
 On Linux, when `id -u` does not say 1000, build it with your own numbers, or the container cannot write
 into the folder: `docker build --build-arg USER_UID=$(id -u) --build-arg USER_GID=$(id -g) ...`

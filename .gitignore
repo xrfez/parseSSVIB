@@ -11,7 +11,7 @@ htmldocs/
 *.dylib
 *.dll
 
-# Dependencies (atlas.lock pins them; `nim depsSync` or `atlas rep atlas.lock` fills deps/)
+# Dependencies (atlas.lock pins them; `atlas rep atlas.lock` fills deps/)
 .nimble-paths
 deps/
 .atlas/

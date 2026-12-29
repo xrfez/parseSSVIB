@@ -125,7 +125,14 @@ jobs:
           docker exec -u 0 dev mkdir /work
           docker cp "$GITHUB_WORKSPACE/." dev:/work
           docker exec -u 0 dev chown -R dev:dev /work
-          docker exec -w /work dev bash -c "nim depsSync && nim c -r --hints:off --warnings:off tests/tester.nim --once"
+          # Three tries, as in the job `linux`.
+          for try in 1 2 3; do
+            docker exec -w /work dev atlas rep atlas.lock && break
+            echo "atlas rep failed (try $try of 3)"
+            if [ "$try" = 3 ]; then exit 1; fi
+            echo "trying again in 60 s"; sleep 60
+          done
+          docker exec -w /work dev nim c -r --hints:off --warnings:off tests/tester.nim --once
 
   windows:
     if: ${{ !github.event.repository.private }}   # free on public repositories only
