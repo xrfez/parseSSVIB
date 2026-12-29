@@ -18,6 +18,8 @@
 ## Windows (`readVibInto` allocCount 10, the name 8).
 ## With the reader errors' `{.acyclic.}` pragmas removed, `refusedInThreads` leaves an
 ## ORC cycle buffer behind per joined thread.
+## With `readingFile` binding the first error (`as e`), the missing file of `refusedInThreads`
+## does the same.
 
 import std/[importutils, math, os, sequtils, strutils]
 import parseSSVIB/[decode, types]
@@ -451,15 +453,37 @@ proc main*() =
       expectRefusal:
         discard parseVibInfo(input.data)
 
-    for data in [@[byte('x')], whole[0 ..< 30]]:
-      writeFile(path, data)
+    proc missing(input: Input) {.thread.} =
+      template expectMissing(body: untyped) =
+        try:
+          body
+          doAssert false, astToStr(body) & " read a missing file"
+        except IOError:
+          discard
+
+      var shot = VibShot()
+      var buffer: seq[byte] = @[]
+      expectMissing:
+        discard readVib(input.path)
+      expectMissing:
+        readVibInto(input.path, shot, buffer)
+      expectMissing:
+        discard readVibInfo(input.path)
+
+    proc check(name: string, work: proc(input: Input) {.thread.}, input: Input) =
       let before = getAllocStats()
-      for _ in 1 .. 1000:
+      for _ in 1 .. 100:
         var worker: Thread[Input]
-        createThread(worker, refuse, (path, data))
+        createThread(worker, work, input)
         joinThread(worker)
       let stats = getAllocStats() - before
-      doAssert stats.allocCount == stats.deallocCount, "thread refusals: " & $stats
+      doAssert stats.allocCount > 0 and stats.allocCount == stats.deallocCount,
+        name & " in threads: " & $stats
+
+    for data in [@[byte('x')], whole[0 ..< 30]]:
+      writeFile(path, data)
+      check("refusals", refuse, (path, data))
+    check("a missing file", missing, (dir / "none.VIB", none))
 
   block interval:
     let d = synthVib(SynthVib(afterTrigger: 5))

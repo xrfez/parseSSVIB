@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `VibFormatError`, `VibIncompleteError` and `VibWriteError` no longer leave an ORC cycle buffer behind when a thread exits.
+- A refusal (`VibFormatError`, `VibIncompleteError`, `VibWriteError`, or the `IOError` for a file that cannot be read or a folder that cannot be made) no longer leaves an ORC cycle buffer behind when its thread exits.
 - `writeSegyTraces` refuses the external converter's traces in SEG-Y Rev 0 before appending any traces.
 - `writeSegyTo` refuses SEG-Y Rev 0 with the vendor layout before it makes the folder.
 - The message of a `VibFormatError` or `VibIncompleteError` from `readVib`, `readVibInto` and `readVibInfo` begins with the path of the file. The `IOError` for a file that cannot be opened names the path once, not twice.
