@@ -26,6 +26,10 @@
 ## lock entry) is reused by the same `add` when its origin is the same URL and
 ## it has no local changes; anything else there is refused, untouched.
 ##
+## In both `nim.cfg` and the lock's copy, Atlas marks must be absent or form one
+## begin/end pair in that order. `check` reports every misplaced set of marks.
+## `regen` and `add` refuse it before writing or cloning. `add --dry` skips this check.
+##
 ## Paths written to `nim.cfg` and the lock always use `/`, on every OS: Nim
 ## reads `\` in a quoted `nim.cfg` string as an escape and stops parsing.
 ##
@@ -47,6 +51,7 @@ const
   cfgName = "nim.cfg"
   beginMark = "############# begin Atlas config section ##########"
   endMark = "############# end Atlas config section   ##########"
+  emptySection = [beginMark, "--noNimblePath", endMark, ""]
 
 type Ctx = object
   root: string ## absolute project root
@@ -100,7 +105,7 @@ proc loadLock(root: string): JsonNode =
   if not result.hasKey("items"):
     result["items"] = newJObject()
   if not result.hasKey("nimcfg"):
-    result["nimcfg"] = %*[beginMark, "--noNimblePath", endMark, ""]
+    result["nimcfg"] = %emptySection
 
 proc saveLock(c: Ctx) =
   writeFile(c.root / lockName, c.lock.pretty(2))
@@ -108,16 +113,18 @@ proc saveLock(c: Ctx) =
 proc cfgLines(c: Ctx): seq[string] =
   ## The Atlas section in the lock's copy of nim.cfg, markers included. The copy is the
   ## whole file, as Atlas pins it: `atlas rep` puts it in nim.cfg's place, so a line kept
-  ## only in nim.cfg is lost there. An older lock holds the section alone.
+  ## only in nim.cfg is lost there. An older lock holds the section alone. A lock copy
+  ## with no begin mark has an empty Atlas section.
   let all = c.lock["nimcfg"].getElems.mapIt(it.getStr)
   let first = all.find(beginMark)
   if first < 0:
-    return all
-  for line in all[first .. ^1]:
-    result.add line
-    if line == endMark:
-      break
-  result.add ""
+    result = @emptySection
+  else:
+    for line in all[first .. ^1]:
+      result.add line
+      if line == endMark:
+        break
+    result.add ""
 
 proc pathLines(c: Ctx): seq[string] =
   c.cfgLines.filterIt(it.startsWith("--path:"))
@@ -140,7 +147,7 @@ proc cfgSection(c: Ctx): seq[string] =
       inside = true
     if inside:
       result.add line
-    if line == endMark:
+    if inside and line == endMark:
       break
   result.add ""
 
@@ -604,16 +611,39 @@ proc nimbleCopyCurrent(c: Ctx): bool =
   let copy = c.lock["nimbleFile"]["content"].getElems.mapIt(it.getStr)
   readFile(f).split('\n') == copy
 
+func marksFault(lines: openArray[string], what: string): string =
+  var marks: seq[int] = @[]
+  for i, line in lines:
+    if line == beginMark or line == endMark:
+      marks.add i
+  var valid = marks.len == 0
+  if marks.len == 2:
+    valid = lines[marks[0]] == beginMark and lines[marks[1]] == endMark
+  if valid:
+    result = ""
+  else:
+    let locations = marks.mapIt("line " & $(it + 1)).join(", ")
+    result =
+      what & " has Atlas marks at " & locations &
+      ". Expected no Atlas marks or exactly one begin mark followed by one end mark."
+
 proc check(c: Ctx): bool =
   ## True when the lock, nim.cfg and deps/ agree; prints every problem.
+  let locked = c.lock["nimcfg"].getElems.mapIt(it.getStr)
+  let cfg = c.wholeCfg
   result = true
-  if c.cfgSection != c.cfgLines:
-    echo "nim.cfg's Atlas section differs from the lock's nimcfg (fix: deps regen)"
-    result = false
-  elif c.wholeCfg != c.lock["nimcfg"].getElems.mapIt(it.getStr):
-    echo "nim.cfg differs from the lock's nimcfg outside the Atlas section, and `atlas rep`",
-      " would put the lock's in its place (fix: deps regen)"
-    result = false
+  for fault in [marksFault(locked, "atlas.lock's nimcfg"), marksFault(cfg, cfgName)]:
+    if fault.len > 0:
+      echo fault
+      result = false
+  if result:
+    if c.cfgSection != c.cfgLines:
+      echo "nim.cfg's Atlas section differs from the lock's nimcfg (fix: deps regen)"
+      result = false
+    elif cfg != locked:
+      echo "nim.cfg differs from the lock's nimcfg outside the Atlas section, and `atlas rep`",
+        " would put the lock's in its place (fix: deps regen)"
+      result = false
   for p in c.pathLines:
     let dir = p["--path:".len .. ^1].strip(chars = {'"'})
     if '\\' in dir:
@@ -657,7 +687,23 @@ proc check(c: Ctx): bool =
       c.lock["items"].len,
       " checkouts seen at their locked commit"
 
+proc readyCfg(c: Ctx) =
+  ## Validate both copies before a rewrite can discard project lines. Restore a
+  ## missing nim.cfg only from a sound lock copy.
+  let locked = c.lock["nimcfg"].getElems.mapIt(it.getStr)
+  let lockFault = marksFault(locked, "atlas.lock's nimcfg")
+  if lockFault.len > 0:
+    fail lockFault
+  let path = c.root / cfgName
+  if not fileExists(path):
+    writeFile(path, locked.join("\n"))
+  else:
+    let fault = marksFault(c.wholeCfg, cfgName)
+    if fault.len > 0:
+      fail fault
+
 proc regen(c: var Ctx) =
+  c.readyCfg
   c.writeCfg
   c.lock["nimcfg"] = %c.wholeCfg
   # The recorded nimble file, else the one there now (after a rename).
@@ -681,6 +727,8 @@ proc add(c: var Ctx, url, gitRef, dirArg, pathArg: string, dry: bool) =
   let abs = c.root / dir
   if c.isMounted(dir):
     fail dir & " is a bind mount"
+  if not dry:
+    c.readyCfg
   var reused = false
   if dirExists(abs) and toSeq(walkDir(abs)).len > 0:
     # Left by an add that stopped before writing the lock? Reuse it only when it is
