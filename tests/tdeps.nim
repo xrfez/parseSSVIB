@@ -1,41 +1,42 @@
-## Guard test for tools/deps.nim check: the nimble file's `requires` and atlas.lock must agree,
+## Guard test for tools/deps.nim: the nimble file's `requires` and atlas.lock must agree,
 ## on throwaway projects: direct and transitive requirements locked, every entry required, URLs
 ## matched with their owner (forge aliases too), commit pins kept, features followed only when
 ## selected, comments and blank lines inside lists handled, the recorded nimble file present;
-## and `deps add`'s report on a package's own requirements; deps.unused excusing a locked
-## package's requirement, never the project's own, and failing when stale; `check` naming a
-## checkout that is not at its locked commit, and `sync` leaving a symbolic link alone.
+## deps.unused excusing a locked package's requirement, never the project's own, and failing
+## when stale; `check` naming a checkout that is not at its locked commit, one whose `.git` is a
+## file too, and saying who moves it: Atlas, or for a symbolic link its owner.
 ## A line of nim.cfg outside the Atlas section must be in the lock's copy too: `atlas rep` puts
 ## that copy in nim.cfg's place, and CI lost `--path:"src"` when the lock held the section alone.
 ## `regen` never writes a damaged nim.cfg into the lock: without an end mark it refuses, a missing
 ## or empty file comes back from the lock's copy, and `regen` names each line that leaves the lock;
-## a lock's copy without a section does not grow with each
-## `regen`; a real `add` keeps the project's own lines, and a define inside the section. (Seen to
-## fail without the restore of an empty file and without the named lines.) Misplaced marks, in either file, stop `check`, `regen` and
-## `add`; seen to fail when only the first section is looked at, and with the look after the clone.
-## `add --dry` moves no commit and removes no folder; `add` refuses the place of another locked
-## package; another package's longer path is no path of this one. (Seen to fail with a dry run that
-## works in deps/NAME, without the refusal, and with any path that holds the name counting.)
-## Dangling links, a deps/ that is a link and a commit git cannot say are named as that. (Seen to
-## fail with each naming removed, and with git left to look above a damaged checkout.)
-## A failed `add` still says that the restore happened. `check` names a stale nimble copy and
-## advises `regen` only when the marks are sound; seen to fail with that advice always given.
+## a lock's copy without a section does not grow with each `regen`. (Seen to fail without the
+## restore of an empty file and without the named lines.) Misplaced marks, in either file, stop
+## `check` and `regen`; seen to fail when only the first section is looked at.
+## Another package's longer path is no path of this one. (Seen to fail with any path that holds
+## the name counting.)
+## A dangling link and a commit git cannot say are named as that. (Seen to fail with each naming
+## removed, with git left to look above a damaged checkout, and with a `.git` that is a file not
+## taken for a checkout.)
+## `check` names a stale nimble copy and advises `regen` only when the marks are sound; seen to
+## fail with that advice always given.
 ## A line that is a mark but for a blank is the project's own; seen to fail with marks trimmed.
-## `add --dry` previews with damaged marks; seen to fail when it checks them. A real `add` leaves
-## exactly one section, without blank entries. Places in the lock's copy are "entry N"; seen to
-## fail with "line N" for both files.
+## Places in the lock's copy are "entry N"; seen to fail with "line N" for both files.
 ## The path regressions fail if a bare tilde ends a target, `~=` stays attached to a target,
 ## or backslashes stop delimiting names.
+## `check` and `regen` are the only commands. `sync`, `status`, `add` and `add --dry` exit 1 with
+## the usage and leave the project's folder byte for byte as it was. (Seen to fail while the tool
+## had those commands: `sync` cloned and `status` exited 0; with an unknown command run as
+## `check`; and with the usage left out after an unknown option.)
 ## Under AddressSanitizer, returning a slice of the stripped target leaked the original
 ## string in the locked transitive requirement case.
 ## Without `run`'s leak assertion, a leak on a path where the tool is expected to fail
 ## passed, its exit code taken for the refusal.
 ## Seen failing: at the unlocked transitive requirement with a `check` that compares only the
 ## lock, nim.cfg, deps/ and the nimble copy; and with single rules of `check` removed;
-## with no note for a checkout beside its lock; with `sync` checking out through a symbolic link;
+## with no note for a checkout beside its lock;
 ## and, with commit signing set in the user's git settings, without `commit.gpgsign=false`.
 
-import std/[json, os, osproc, sequtils, strutils]
+import std/[algorithm, json, os, osproc, sequtils, strutils]
 
 type Dep = tuple[key, url, nimble: string]
   ## nimble: the package's own nimble text ("" = none)
@@ -59,6 +60,20 @@ proc main() =
     emptySection = @[beginMark, "--noNimblePath", endMark, ""]
     restored = "deps: nim.cfg was missing or empty: it comes back from the lock's copy"
   var n = 0
+
+  proc snapshot(dir: string): seq[(string, string)] =
+    ## Every file, folder and link under `dir`, a file with what it holds.
+    for path in walkDirRec(
+      dir, yieldFilter = {pcFile, pcDir, pcLinkToFile, pcLinkToDir}, relative = true
+    ):
+      result.add (
+        path,
+        if fileExists(dir / path):
+          readFile(dir / path)
+        else:
+          "",
+      )
+    result.sort
 
   proc run(args: string): (string, int) =
     result = execCmdEx(quoteShell(tool) & " " & args)
@@ -326,7 +341,7 @@ proc main() =
     (o, c) = check("requires \"winim\"\n", @[("winim", winim, "")], unused = "winim\n")
     doAssert c == 1 and "want" in o, "a malformed deps.unused line:\n" & o
 
-    # add: a package a/foo that requires b/foo is not "in the lock" because of its own name.
+    # A repository to clone and to link: a package a/foo that requires b/foo.
     let repo = fx / "RUNNER~1" / "foo"
     createDir(repo)
     writeFile(repo / "foo.nimble", "requires \"https://github.com/b/foo\"\n")
@@ -336,19 +351,10 @@ proc main() =
     for cmd in [" init -q", " add -A", " commit -q -m x"]:
       let (gout, gcode) = execCmdEx(git & cmd)
       doAssert gcode == 0, gout
-    discard check("", @[])
-    let addRoot = fx / ("p" & $n)
-    let beforeDry = readFile(addRoot / "atlas.lock")
-    writeFile(addRoot / "nim.cfg", endMark)
-    (o, c) = run("add " & quoteShell(repo) & " --dry --root:" & quoteShell(addRoot))
-    doAssert c == 0, "add --dry refused damaged marks:\n" & o
-    doAssert readFile(addRoot / "nim.cfg") == endMark and
-      readFile(addRoot / "atlas.lock") == beforeDry, "add --dry changed a file"
-    doAssert " -> deps/foo," in o, "add cut the path at RUNNER~1:\n" & o
-    doAssert "NOT IN THE LOCK" in o, "add counted b/foo as the package itself:\n" & o
+    let url = repo.replace('\\', '/')
 
-    # A real add, with nim.cfg there and gone: the project's own lines stay in both files.
-    for gone in [false, true]:
+    block sectionDefine:
+      # The project's own line before the section, a define and a blank line inside it.
       discard check("", @[])
       let root = fx / ("p" & $n)
       let own = "--path:\"src\"\n"
@@ -362,38 +368,6 @@ proc main() =
       writeFile(root / "atlas.lock", given.pretty(2))
       (o, c) = run("regen --root:" & quoteShell(root))
       doAssert c == 0, o
-      if gone:
-        removeFile(root / "nim.cfg")
-      (o, c) = run("add " & quoteShell(repo) & " --root:" & quoteShell(root))
-      doAssert c == 0, "add:\n" & o
-      let cfg = readFile(root / "nim.cfg")
-      doAssert cfg.startsWith(own) and "--path:\"deps/foo\"" in cfg,
-        "add, nim.cfg gone = " & $gone & ":\n" & cfg
-      doAssert cfg.count(define) == 1, "add lost the section's define:\n" & cfg
-      doAssert cfg.splitLines ==
-        @[
-          own.strip, beginMark, "--noNimblePath", "--path:\"deps/foo\"", define,
-          endMark, "",
-        ], "add duplicated Atlas section lines or kept blank entries:\n" & cfg
-      var locked: seq[string]
-      for line in parseFile(root / "atlas.lock")["nimcfg"]:
-        locked.add line.getStr
-      doAssert locked.join("\n") == cfg, "the lock's copy after add: " & $locked
-
-    block failedAddAfterRestore:
-      discard check("", @[])
-      let root = fx / ("p" & $n)
-      let cfgPath = root / "nim.cfg"
-      let original = readFile(cfgPath)
-      removeFile(cfgPath)
-      (o, c) = run(
-        "add " & quoteShell(repo) & " --ref:missing-test-ref --root:" & quoteShell(root)
-      )
-      doAssert c == 1 and "nothing was changed" in o and readFile(cfgPath) == original,
-        "add did not restore nim.cfg before the checkout failed:\n" & o
-      let lines = o.splitLines
-      doAssert lines[0] == restored and lines.count(restored) == 1,
-        "failed add missed the restore notice:\n" & o
 
     block atlasMarks:
       const
@@ -450,7 +424,7 @@ proc main() =
         writeFile(root / "atlas.lock", lockText)
         writeFile(root / "nim.cfg", cfgText)
         writeFile(root / "proj.nimble", "# edited\n")
-        for cmd in ["check", "regen", "add " & quoteShell(repo)]:
+        for cmd in ["check", "regen"]:
           (o, c) = run(cmd & " --root:" & quoteShell(root))
           doAssert c == 1 and (fault & ". " & rule) in o,
             cmd & " missed " & fault & ":\n" & o
@@ -460,7 +434,6 @@ proc main() =
           doAssert "fix: deps regen" notin o, "check suggested a refused regen:\n" & o
           doAssert readFile(root / "nim.cfg") == cfgText and
             readFile(root / "atlas.lock") == lockText, cmd & " changed a file"
-          doAssert not dirExists(root / "deps" / "foo"), "a refused add left deps/foo"
 
       discard check("", @[])
       let root = fx / ("p" & $n)
@@ -479,197 +452,67 @@ proc main() =
       doAssert c == 1 and not fileExists(root / "nim.cfg"),
         "restored a damaged copy:\n" & o
 
-    block dryAndPlaces:
-      let (first, _) = execCmdEx(git & " rev-parse HEAD")
-      let (ahead, aheadCode) = execCmdEx(git & " commit -q --allow-empty -m ahead")
-      doAssert aheadCode == 0, ahead
-      let (last, _) = execCmdEx(git & " rev-parse HEAD")
-      discard check("", @[])
-      let root = fx / ("p" & $n)
-      let place = root / "deps" / "foo"
-      let add = "add " & quoteShell(repo) & " --root:" & quoteShell(root)
-      # A dry run leaves an empty deps/foo, and one with a clone at its commit.
-      createDir(place)
-      (o, c) = run(add & " --dry")
-      doAssert c == 0 and dirExists(place), "a dry run removed an empty folder:\n" & o
-      let (made, madeCode) =
-        execCmdEx("git clone -q " & quoteShell(repo) & " " & quoteShell(place))
-      doAssert madeCode == 0, made
-      (o, c) = run(add & " --dry --ref:" & first.strip)
-      doAssert c == 0 and first[0 ..< 10] in o, "a dry run with --ref:\n" & o
-      proc head(): string =
-        execCmdEx("git -C " & quoteShell(place) & " rev-parse HEAD").output
+    # deps/foobar's line is not deps/foo's.
+    discard check("", @[("foo", "https://github.com/a/foo", "")])
+    let near = fx / ("p" & $n)
+    createDir(near / "deps" / "foobar")
+    for file in ["atlas.lock", "nim.cfg"]:
+      let text = readFile(near / file)
+      writeFile(
+        near / file,
+        text.replace("path:\"deps/foo", "path:\"deps/foobar").replace(
+          "path:\\\"deps/foo", "path:\\\"deps/foobar"
+        ),
+      )
+    (o, c) = run("check --root:" & quoteShell(near))
+    doAssert c == 1 and "entry foo (deps/foo) has no --path line" in o,
+      "deps/foobar stood in for deps/foo:\n" & o
 
-      doAssert head() == last, "a dry run moved deps/foo"
-      doAssert toSeq(walkDir(root / "deps")).len == 1, "a dry run left its clone"
-      (o, c) = run(add & " --ref:" & first.strip)
-      doAssert c == 0 and head() == first, "add did not take the clone to --ref:\n" & o
-      # The place of a locked package whose checkout is not there.
-      for dir in ["foo", "other"]:
-        discard check("", @[("bar", "https://github.com/a/bar", "")])
-        let root = fx / ("p" & $n)
-        let lockFile = root / "atlas.lock"
-        writeFile(lockFile, readFile(lockFile).replace("deps/bar", "deps/foo"))
-        removeDir(root / "deps")
-        let before = readFile(lockFile)
-        (o, c) = run(
-          "add " & quoteShell(repo) & " --dry --dir:" & dir & " --root:" &
-            quoteShell(root)
-        )
-        doAssert (c == 1 and "is the place of bar" in o) == (dir == "foo"), o
-        doAssert readFile(lockFile) == before
-      # deps/foobar's line is not deps/foo's.
-      discard check("", @[("foo", "https://github.com/a/foo", "")])
-      let near = fx / ("p" & $n)
-      createDir(near / "deps" / "foobar")
-      for file in ["atlas.lock", "nim.cfg"]:
-        let text = readFile(near / file)
-        writeFile(
-          near / file,
-          text.replace("path:\"deps/foo", "path:\"deps/foobar").replace(
-            "path:\\\"deps/foo", "path:\\\"deps/foobar"
-          ),
-        )
-      (o, c) = run("check --root:" & quoteShell(near))
-      doAssert c == 1 and "entry foo (deps/foo) has no --path line" in o,
-        "deps/foobar stood in for deps/foo:\n" & o
-
-    # A checkout beside the lock: check names it and passes; sync moves it, but never a link's.
+    # A checkout beside the lock: check names it and passes, and says who moves it.
     let (head, headCode) = execCmdEx(git & " rev-parse HEAD")
     doAssert headCode == 0, head
     let (second, secondCode) = execCmdEx(git & " commit -q --allow-empty -m y")
     doAssert secondCode == 0, second
+    proc gitAt(dir, args: string): string =
+      let (output, code) = execCmdEx("git " & args, workingDir = dir)
+      doAssert code == 0, output
+      result = output.strip
+
     for linked in [false, true]:
       when defined(windows):
         if linked:
           continue # a link needs a right that a user there does not have
-      discard check(
-        "requires \"foo\"\n",
-        @[("foo", repo.replace('\\', '/'), "")],
-        commit = head.strip,
-      )
+      discard check("requires \"foo\"\n", @[("foo", url, "")], commit = head.strip)
       let
         atRoot = fx / ("p" & $n)
+        rootArg = " --root:" & quoteShell(atRoot)
         dep = atRoot / "deps" / "foo"
       removeDir(dep)
       if linked:
         createSymlink(repo, dep)
       else:
-        let (cloned, cloneCode) =
-          execCmdEx("git clone -q " & quoteShell(repo) & " " & quoteShell(dep))
-        doAssert cloneCode == 0, cloned
+        discard gitAt(atRoot, "clone -q " & quoteShell(repo) & " " & quoteShell(dep))
       # a/foo requires b/foo, which this lock does not have: only the note is looked at here.
-      (o, c) = run("check --root:" & quoteShell(atRoot))
+      (o, c) = run("check" & rootArg)
       doAssert "note: deps/foo is at " in o and head[0 ..< 10] in o,
         "check did not name a checkout beside its lock:\n" & o
-      (o, c) = run("sync --root:" & quoteShell(atRoot))
-      doAssert c == 0, o
-      let (now, nowCode) = execCmdEx("git -C " & quoteShell(dep) & " rev-parse HEAD")
-      doAssert nowCode == 0 and (now == head) != linked,
-        "sync, with a link = " & $linked & ":\n" & o
-      (o, c) = run("check --root:" & quoteShell(atRoot))
-      doAssert ("note: " in o) == linked, "check after sync:\n" & o
-      proc gitAt(dir, args: string): string =
-        let (output, code) = execCmdEx("git " & args, workingDir = dir)
-        doAssert code == 0, output
-        result = output.strip
-
       if linked:
-        doAssert "move it yourself" in o, "check sent a link's owner to sync:\n" & o
-        # Removing the marker makes a linked checkout at its locked commit look ordinary.
-        proc linkedStatus(commit: string): tuple[output: string, code: int] =
-          let path = atRoot / "atlas.lock"
-          let before = readFile(path)
-          writeFile(path, before.replace(head.strip, commit))
-          result = run("status --root:" & quoteShell(atRoot))
-          writeFile(path, before)
-
-        (o, c) = linkedStatus(now.strip)
-        doAssert c == 0 and "[LINK: sync leaves it]" in o,
-          "status missed the link at its locked commit:\n" & o
-        # The link leads nowhere: named as that, by check and by sync.
+        doAssert "(a link: move it yourself)" in o,
+          "check sent a link's owner to Atlas:\n" & o
+        # The link leads nowhere: named as that.
         removeFile(dep)
         createSymlink(fx / "nowhere", dep)
-        (o, c) = run("check --root:" & quoteShell(atRoot))
+        (o, c) = run("check" & rootArg)
         doAssert c == 1 and "remove the link deps/foo" in o, "a dangling link:\n" & o
-        (o, c) = run("sync --root:" & quoteShell(atRoot))
-        doAssert c == 1 and "leads nowhere" in o, "sync passed a dangling link:\n" & o
-        removeFile(dep)
-        # deps/ itself a link to another tree's: refused, and that tree stays as it is.
-        let other = fx / "othertree"
-        createDir(other)
-        discard execCmdEx(
-          "git clone -q " & quoteShell(repo) & " " & quoteShell(other / "foo")
-        )
-        removeDir(atRoot / "deps")
-        createSymlink(other, atRoot / "deps")
-        (o, c) = run("sync --root:" & quoteShell(atRoot))
-        doAssert c == 1 and "deps/ is a symbolic link" in o, "sync through deps/:\n" & o
-        let (kept, keptCode) =
-          execCmdEx("git -C " & quoteShell(other / "foo") & " branch --show-current")
-        doAssert keptCode == 0 and kept.strip == "main",
-          "another tree's checkout was moved: " & kept
-        (o, c) = linkedStatus(gitAt(other / "foo", "rev-parse HEAD"))
-        doAssert c == 0 and "[LINK: sync leaves it]" in o,
-          "status missed the deps/ link at its locked commit:\n" & o
-        (o, c) = linkedStatus(head.strip)
-        doAssert c == 0 and "MISMATCH (a link: move it yourself)" in o,
-          "status sent the owner of the deps/ link to sync:\n" & o
-
-        # Removing either link guard lets add detach the temporary linked clone at the tag.
-        discard check("", @[])
-        let linkRoot = fx / ("p" & $n)
-        let linkDeps = linkRoot / "deps"
-        let linkLock = linkRoot / "atlas.lock"
-        let linkCfg = linkRoot / "nim.cfg"
-        let originalLock = readFile(linkLock)
-        let originalCfg = readFile(linkCfg)
-        let checkout = other / "foo"
-        let tip = gitAt(checkout, "rev-parse HEAD")
-        discard gitAt(checkout, "tag add-link-target " & head.strip)
-        removeDir(linkDeps)
-        createSymlink(other, linkDeps)
-        let args = "add " & quoteShell(repo.replace('\\', '/'))
-        let rootArg = " --root:" & quoteShell(linkRoot)
-        var failures: seq[string] = @[]
-        (o, c) = run(args & " --dir:absent" & rootArg)
-        if c != 1 or "deps/ is a symbolic link" notin o or dirExists(other / "absent"):
-          failures.add "add did not refuse the deps/ link before cloning:\n" & o
-          writeFile(linkLock, originalLock)
-          writeFile(linkCfg, originalCfg)
-        for parentLink in [true, false]:
-          if not parentLink:
-            removeFile(linkDeps)
-            createDir(linkDeps)
-            createSymlink(checkout, linkDeps / "foo")
-          let link = if parentLink: "deps/" else: "deps/foo"
-          let kind = if parentLink: "deps/" else: "checkout"
-          for flags in [
-            " --dry", " --dry --ref:add-link-target", "", " --ref:add-link-target"
-          ]:
-            (o, c) = run(args & flags & rootArg)
-            if "--dry" in flags:
-              if c != 0:
-                failures.add "add --dry refused the " & kind & " link:\n" & o
-            elif c != 1 or link & " is a symbolic link" notin o:
-              failures.add "add did not refuse the " & kind & " link (exit " & $c &
-                "):\n" & o
-            if gitAt(checkout, "rev-parse HEAD") != tip or
-                gitAt(checkout, "branch --show-current") != "main":
-              failures.add "add moved the " & kind & " link's target"
-              discard gitAt(checkout, "checkout -q main")
-            if readFile(linkLock) != originalLock or readFile(linkCfg) != originalCfg:
-              failures.add "add rewrote the lock or nim.cfg through the " & kind &
-                " link"
-              writeFile(linkLock, originalLock)
-              writeFile(linkCfg, originalCfg)
-        doAssert failures.len == 0, failures.join("\n")
       else:
+        doAssert "(atlas rep atlas.lock)" in o, "check did not say who moves it:\n" & o
+        discard gitAt(dep, "checkout -q --detach " & head.strip)
+        (o, c) = run("check" & rootArg)
+        doAssert "note: " notin o, "check named a checkout at its locked commit:\n" & o
+
         # Without explicit checkout scope, Git discovers the project beyond the damaged HEAD.
-        let url = repo.replace('\\', '/')
         let gitCommit =
           "-c user.email=t@t -c user.name=t -c commit.gpgsign=false commit -qm "
-        let rootArg = " --root:" & quoteShell(atRoot)
         let lockPath = atRoot / "atlas.lock"
         let kept = atRoot / "keep"
         discard gitAt(atRoot, "-c init.defaultBranch=main init -q")
@@ -681,108 +524,64 @@ proc main() =
         writeFile(kept, "second\n")
         discard gitAt(atRoot, gitCommit & "second -a")
         let second = gitAt(atRoot, "rev-parse HEAD")
-        discard gitAt(atRoot, "config remote.origin.url " & quoteShell(url))
-
         let locked = readFile(lockPath).replace(head.strip, first)
-        let unlocked =
-          locked.replace("\"foo\":", "\"other\":").replace("deps/foo", "deps/other")
-        doAssert unlocked != locked
+        writeFile(lockPath, locked)
         writeFile(dep / ".git" / "HEAD", "nonsense\n")
-        var failures: seq[string] = @[]
-        for command in ["check", "status", "sync", "add", "add --ref"]:
-          let adding = command.startsWith("add")
-          let lockContent = if adding: unlocked else: locked
-          writeFile(lockPath, lockContent)
-          let args =
-            if adding:
-              "add " & quoteShell(url) &
-                (if command == "add": "" else: " --ref:" & first)
-            else:
-              command
-          let (output, code) = run(args & rootArg)
-          let diagnosed =
-            if command in ["check", "status"]:
-              "git cannot say its commit: fatal" in output
-            else:
-              code == 1 and "failed:\nfatal:" in output
-          if not diagnosed:
-            failures.add command & " missed the damaged checkout (exit " & $code & "):\n" &
-              output
-          if gitAt(atRoot, "rev-parse HEAD") != second or
-              gitAt(atRoot, "branch --show-current") != "main" or
-              readFile(kept) != "second\n":
-            failures.add command & " moved the project's HEAD, branch or files"
-            discard gitAt(atRoot, "checkout -q main")
-          if readFile(lockPath) != lockContent:
-            failures.add command & " changed the lock"
-        doAssert failures.len == 0, failures.join("\n")
+        (o, c) = run("check" & rootArg)
+        doAssert "git cannot say its commit: fatal" in o,
+          "check missed the damaged checkout (exit " & $c & "):\n" & o
+        doAssert gitAt(atRoot, "rev-parse HEAD") == second and
+          gitAt(atRoot, "branch --show-current") == "main" and
+          readFile(kept) == "second\n",
+          "check moved the project's HEAD, branch or files"
+        doAssert readFile(lockPath) == locked, "check changed the lock"
 
-        discard check("", @[])
-        let addRoot = fx / ("p" & $n)
-        let addDep = addRoot / "deps" / "foo"
-        let addLockPath = addRoot / "atlas.lock"
-        let emptyLock = readFile(addLockPath)
-        let addRootArg = " --root:" & quoteShell(addRoot)
-        let tip = gitAt(repo, "rev-parse HEAD")
-        for reused in [false, true]:
-          for pinned in [false, true]:
-            if dirExists(addDep):
-              removeDir(addDep)
-            writeFile(addLockPath, emptyLock)
-            if reused:
-              # Like a worktree, this checkout points to its metadata with a .git file.
-              let gitDir = addRoot / ("foo.git-" & $pinned)
-              discard gitAt(
-                addRoot,
-                "clone -q --separate-git-dir " & quoteShell(gitDir) & " " &
-                  quoteShell(repo) & " " & quoteShell(addDep),
-              )
-              doAssert fileExists(addDep / ".git")
-            let args =
-              "add " & quoteShell(url) & (if pinned: " --ref:" & head.strip
-              else: "")
-            (o, c) = run(args & " --dry" & addRootArg)
-            doAssert c == 0 and readFile(addLockPath) == emptyLock, o
-            if reused:
-              doAssert gitAt(addDep, "rev-parse HEAD") == tip,
-                "add --dry moved the reused clone"
-            else:
-              doAssert not dirExists(addDep), "add --dry left a new checkout"
-            (o, c) = run(args & addRootArg)
-            doAssert c == 0, o
-            let expected = if pinned: head.strip else: tip
-            doAssert gitAt(addDep, "rev-parse HEAD") == expected,
-              "add used the wrong commit"
-            (o, c) = run("status" & addRootArg)
-            doAssert c == 0 and " head " & expected[0 ..< 10] in o, o
-            doAssert "[LINK:" notin o,
-              "status marked an ordinary checkout as a link:\n" & o
-            (o, c) = run("check" & addRootArg)
-            doAssert "git cannot say its commit" notin o, o
-            (o, c) = run("sync" & addRootArg)
-            doAssert c == 0 and "ok    foo" in o, o
+    block gitFile:
+      # Like a worktree, this checkout points to its metadata with a .git file.
+      discard check("requires \"foo\"\n", @[("foo", url, "")], commit = head.strip)
+      let root = fx / ("p" & $n)
+      let dep = root / "deps" / "foo"
+      removeDir(dep)
+      discard gitAt(
+        root,
+        "clone -q --separate-git-dir " & quoteShell(root / "foo.git") & " " &
+          quoteShell(repo) & " " & quoteShell(dep),
+      )
+      doAssert fileExists(dep / ".git")
+      (o, c) = run("check --root:" & quoteShell(root))
+      doAssert "git cannot say its commit" notin o and
+        "note: deps/foo is at " & gitAt(repo, "rev-parse HEAD")[0 ..< 10] in o,
+        "check could not read a checkout whose .git is a file:\n" & o
 
-    discard check("", @[("foo", "https://github.com/a/foo", ""), ("foo~", "", "")])
-    let root = fx / ("p" & $n)
-    createDir(root / "deps" / "occupied")
-    writeFile(root / "deps" / "occupied" / "keep", "")
+    block notOurs:
+      # Fetching, moving, adding and listing are Atlas's. The library is not there, so a
+      # command that fetched would show in the folder.
+      discard check("requires \"bar\"\n", @[("bar", url, "")], commit = head.strip)
+      let root = fx / ("p" & $n)
+      removeDir(root / "deps" / "bar")
+      let before = snapshot(root)
+      for cmd in [
+        "sync", "status", "add " & quoteShell(url), "add " & quoteShell(url) & " --dry"
+      ]:
+        (o, c) = run(cmd & " --root:" & quoteShell(root))
+        doAssert c == 1 and "usage: deps check|regen" in o,
+          cmd & " is no command of the tool:\n" & o
+        doAssert snapshot(root) == before, cmd & " changed the project's folder"
+
+    # A requirement written as a URL, an alias or a path, with each form of version, names
+    # the locked package.
+    let foo: Dep = ("foo", "https://github.com/a/foo", "")
     for target in [
-      "https://github.com/a/foo", "gh:a/foo", "/home/a/foo", r"C:\Users\a\foo",
-      r"C:\Users\RUNNER~1\foo", "C:\\Users\\a\\foo\\",
+      "https://github.com/a/foo", "gh:a/foo", "/home/a/foo", r"\Users\a\foo",
+      r"\Users\RUNNER~1\foo", "\\Users\\a\\foo\\",
     ]:
       for suffix in ["", "~= 1.2", " ~= 1.2", ">= 1.0", " >= 1.0", "#head", " #head"]:
         let req = target & suffix
-        (o, c) = run(
-          "add " & quoteShell(req) & " --dry --dir:occupied --root:" & quoteShell(root)
-        )
-        doAssert c != 0 and "foo is already in the lock" in o,
-          "add did not find the locked package for " & req & ":\n" & o
-    (o, c) = run(
-      "add " & quoteShell(r"C:\Users\a\foo~") & " --dry --dir:occupied --root:" &
-        quoteShell(root)
-    )
-    doAssert c != 0 and "foo~ is already in the lock" in o,
-      "add did not keep the trailing tilde:\n" & o
+        (o, c) = check("requires \"" & req.replace("\\", "\\\\") & "\"\n", @[foo])
+        doAssert c == 0, "check did not find the locked package for " & req & ":\n" & o
+    (o, c) =
+      check("requires \"foo\", \"\\\\Users\\\\a\\\\foo~\"\n", @[foo, ("foo~", "", "")])
+    doAssert c == 0, "check did not keep the trailing tilde:\n" & o
   finally:
     removeDir(fx)
 
