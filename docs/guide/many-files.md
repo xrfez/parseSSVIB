@@ -1,5 +1,70 @@
 # Many files
 
+## A whole day's folder
+
+This program writes one plain SEG-Y Rev 1 file per sweep into `segy`. See
+[Which file for which reader](write-segy-segd.md#which-file-for-which-reader) for reader
+compatibility and [What an error means](../limits.md#what-an-error-means) for refusals.
+
+```nim
+import std/[algorithm, exitprocs, os, strutils]
+import parseSEG
+import parseSSVIB
+
+let rev1 = SegyOutputOptions(revision: SegyRevision(major: 1, minor: 0))
+let plain = VibWriteOptions(vendorLayout: false)
+var paths: seq[string] = @[]
+for arg in commandLineParams():
+  if dirExists(arg):
+    for path in walkDirRec(arg):
+      paths.add(path)
+  else:
+    paths.add(arg)
+paths.sort()
+
+var written, refused: int
+for path in paths:
+  if path.splitFile.ext.cmpIgnoreCase(".vib") == 0:
+    try:
+      let serial = serialFromPath(path.absolutePath.normalizedPath)
+      if serial < 0:
+        raise newException(ValueError,
+          "controller serial missing. Use <serial>/<date>/ or supply the serial in the program")
+      let dest = readVib(path).writeSegyTo("segy", serial, rev1, plain)
+      echo path.extractFilename, " -> ", dest
+      inc written
+    except CatchableError as e:
+      var reason = e.msg
+      reason.removeSuffix(": " & path) # An open error can repeat the input path.
+      let prefix = if path in reason: "" else: path & ": "
+      stderr.writeLine(prefix, reason)
+      inc refused
+echo written, " written, ", refused, " refused"
+setProgramResult(ord(refused > 0))
+```
+
+With one complete file, one cut short, and one of another kind, the program exits with status 1.
+
+```console
+0001.VIB -> segy/1234_20010203T040506Z_vib.sgy
+1234/20010203/0002.Vib: the file ends 9 bytes into a frame: a copy cut short
+1234/20010203/0003.vib: a .vib file of another kind (6 values per record, 36-byte records): not a signature record
+1 written, 2 refused
+```
+
+With two complete files in `0042/20010203/`, the program exits with status 0.
+
+```text
+0001.VIB -> segy/0042_20010203T040506Z_vib.sgy
+0002.VIB -> segy/0042_20010203T040518Z_vib.sgy
+2 written, 0 refused
+```
+
+On a repeat run, the program refuses existing output paths and preserves their files.
+Save it as `dayfolder.nim` and run `nim c -r -d:release dayfolder.nim /path/to/day`.
+If your folders use a different layout, change the `let serial = ...` line to look up the
+controller's actual serial for each path.
+
 ## List files without decoding them
 
 `readVibInfo` reads the first 47 bytes of a file and gives a `VibInfo`: the header, the start

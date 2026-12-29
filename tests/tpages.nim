@@ -36,6 +36,8 @@
 ## the loop fails it, as does a misspelled vendor map field in the guide's read-back example.
 ## With `docs/limits.md` renamed in the doc comment of `toseg`'s `writeSegy` and `nim apidoc` run,
 ## `checkPaths` fails, and with the page's name back in, it passes.
+## With a flat `run` folder in place of `run/0042/20010203`, the day conversion refuses both
+## files with "controller serial missing".
 
 import std/[os, osproc, sequtils, sets, strutils, tables]
 from std/unicode import Rune, `$`, `==`, isAlpha, runes, size, toLower
@@ -340,7 +342,7 @@ proc runExamples(root: string, pages: seq[string]) =
 
   let scratch = getTempDir() / "parseSSVIB-pages-" & $getCurrentProcessId()
   let inputs = scratch / "inputs"
-  let work = scratch / "run"
+  let work = scratch / "run" / "0042" / "20010203"
   createDir(scratch)
   defer:
     removeDir(scratch)
