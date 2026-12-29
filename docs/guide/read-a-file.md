@@ -12,7 +12,7 @@ for path in commandLineParams():
     let reference = shot.samples(vcReference) # seq[float32], one value a frame
     echo "largest reference value: ", max(reference), " counts"
   except VibFormatError as e:
-    echo path.extractFilename, ": ", e.msg # not a .vib signature record, or damaged
+    echo e.msg # the path, then why: not a .vib signature record, or damaged
   except IOError as e:
     echo e.msg # the file cannot be read
 ```
@@ -25,7 +25,7 @@ For a synthetic file it prints:
 largest reference value: 15000.0 counts
 ```
 
-`parseVib` does the same for bytes you already hold. [What an error
+`parseVib` does the same for bytes you already hold; its messages name no file. [What an error
 means](../limits.md#what-an-error-means) lists what the messages say and what to do.
 
 ## What a file holds

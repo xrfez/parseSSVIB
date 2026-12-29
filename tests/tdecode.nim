@@ -11,9 +11,13 @@
 ## taking any extension, `names` fails.
 ## Also seen to fail: with `serialFromPath` taking any 1 to 9 digits, `names` fails; with
 ## the name number not reset, `nameNumberReset` fails. `lyingSize` fails only on a 32-bit
-## build.
+## build. With `namingFile` taken from `readVibInto` or from `readVibInfo`, or with std's `open`
+## in place of `openFile`, `errorsNamePath` fails; with the text of `namingFile` made before its
+## `try`, `reuse` fails. With the oversized-file message still `path & " is larger..."`,
+## `sizeLimit` fails. With `open` left out of the allocation baseline, `reuse` fails on
+## Windows (`readVibInto` allocCount 10, the name 8).
 
-import std/[math, os, strutils]
+import std/[math, os, sequtils, strutils]
 import parseSSVIB/[decode, types]
 import vibsynth
 
@@ -311,8 +315,10 @@ proc main*() =
           )
         doAssert false, "was read " & $attempt
       except VibFormatError as e:
-        doAssert "larger than any .vib file" in e.msg or "larger than any" in e.msg,
-          e.msg
+        doAssert "larger than any .vib file" in e.msg, e.msg
+        doAssert attempt == 3 or
+          e.msg.startsWith(big & ": the file is larger than any .vib file"), e.msg
+        doAssert attempt == 3 or e.msg.count(big) == 1, e.msg
     doAssert buffer.len == 0, "the buffer was grown before the size was checked"
     # a file of exactly the limit is not refused for its size (here: not a .vib file)
     let edge = dir / "edge.VIB"
@@ -325,6 +331,89 @@ proc main*() =
       discard readVib(edge)
     except VibFormatError as e:
       doAssert "larger" notin e.msg and "not a .vib file" in e.msg, e.msg
+
+  block errorsNamePath:
+    ## The readers of a path raise what the decoder raises for the same bytes, with the path
+    ## and ": " before its words: the same type and offset, and the path once.
+    let dir = getTempDir() / ("ssvib-tdecode-path-" & $getCurrentProcessId())
+    createDir(dir)
+    defer:
+      removeDir(dir)
+    let path = dir / "0042.VIB"
+    var shot = VibShot()
+    var buffer: seq[byte] = @[]
+
+    template failure(body: untyped): ref VibFormatError =
+      ## What `body` raises; nil when it raises nothing.
+      var raised: ref VibFormatError = nil
+      try:
+        body
+      except VibFormatError as e:
+        raised = e
+      raised
+
+    proc samePlusPath(got, plain: ref VibFormatError, what: string) =
+      doAssert not got.isNil and not plain.isNil, what & " was not refused"
+      doAssert got.msg == path & ": " & plain.msg, what & ": " & got.msg
+      doAssert got.msg.count(path) == 1, what & ": " & got.msg
+      doAssert got.offset == plain.offset, what & ": offset " & $got.offset
+      doAssert (got of VibIncompleteError) == (plain of VibIncompleteError), what
+
+    let whole = synthVib(SynthVib(afterTrigger: 50))
+    for (what, data) in {
+      "cut 9 bytes into a frame": synthVib(SynthVib(afterTrigger: 50, tailBytes: 9)),
+      "empty": none,
+      "the other kind": synthOtherKind(4),
+      "100 bytes of text": newSeqWith(100, byte('a')),
+      "a header cut short": whole[0 ..< 30],
+      "no frame": whole[0 ..< 47],
+    }:
+      if data.len == 0:
+        writeFile(path, "") # std's `writeFile` of an empty seq is an IndexDefect
+      else:
+        writeFile(path, data)
+      let plain = failure:
+        discard parseVib(data)
+      let read = failure:
+        discard readVib(path)
+      samePlusPath(read, plain, "readVib, " & what)
+      let into = failure:
+        readVibInto(path, shot, buffer)
+      samePlusPath(into, plain, "readVibInto, " & what)
+      let info = failure:
+        discard readVibInfo(path)
+      if what == "cut 9 bytes into a frame":
+        doAssert info.isNil, "readVibInfo refused a partial frame"
+      else:
+        samePlusPath(info, plain, "readVibInfo, " & what)
+    # the errors that named the path before name it once
+    let missing = dir / "missing.VIB"
+    for reader in 0 .. 2:
+      try:
+        case reader
+        of 0:
+          discard readVib(missing)
+        of 1:
+          readVibInto(missing, shot, buffer)
+        else:
+          discard readVibInfo(missing)
+        doAssert false, "a missing file was read"
+      except IOError as e:
+        doAssert e.msg.count(missing) == 1, e.msg
+    # a wrong interval is the caller's mistake: no path
+    writeFile(path, whole)
+    for reader in 0 .. 2:
+      try:
+        case reader
+        of 0:
+          discard readVib(path, sampleIntervalUs = 0)
+        of 1:
+          readVibInto(path, shot, buffer, sampleIntervalUs = 0)
+        else:
+          discard readVibInfo(path, 0)
+        doAssert false, "an interval of 0 was taken"
+      except ValueError as e:
+        doAssert path notin e.msg, e.msg
 
   block interval:
     let d = synthVib(SynthVib(afterTrigger: 5))
@@ -434,6 +523,24 @@ proc main*() =
       doAssert shot.frames == frameCount(syn) and buffer.len == 47 + 26 * shot.frames
       sameShot(shot, readVib(dir / name))
     doAssert shot.nameNumber == 2
+    # a good file allocates nothing in the reader itself. The baseline is what the
+    # reader does outside its own work: open and close the file, then `nameNumberOf`.
+    # On Windows `open` takes two short-lived wide strings (the name and the mode);
+    # `nameNumberOf` cuts the name out of the path.
+    let path = dir / "0001.VIB"
+    readVibInto(path, shot, buffer)
+    let start = getAllocStats()
+    block:
+      var opened: File
+      doAssert open(opened, path)
+      opened.close()
+    discard nameNumberOf(path)
+    let ofName = getAllocStats() - start
+    doAssert ofName != default(AllocStats), "nothing is counted: see tdecode.nims"
+    let before = getAllocStats()
+    readVibInto(path, shot, buffer)
+    let ofRead = getAllocStats() - before
+    doAssert ofRead == ofName, "readVibInto: " & $ofRead & ", the name: " & $ofName
 
   block nameNumberReset:
     ## A shot that was read from a file named by a number forgets it in the next decode
