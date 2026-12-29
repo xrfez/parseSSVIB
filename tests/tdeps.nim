@@ -23,6 +23,9 @@
 ## The whole-config test saw `check` succeed with a section-only lock. It also failed when
 ## extraction read past the Atlas section or required markers, when the full read required
 ## nim.cfg to exist, and when `regen` saved only the section.
+## The markers test saw `regen` rewrite a nim.cfg whose end mark stood before its begin mark
+## (the `inside` guard of cfgSection removed), and `check` fail after `regen` kept a stray end
+## mark above the section.
 
 import std/[json, os, osproc, strutils]
 
@@ -156,6 +159,33 @@ proc main() =
             readFile(emptyRoot / "nim.cfg")
         (o, c) = run("check --root:" & quoteShell(emptyRoot))
         doAssert c == 0, "check after regen without a section:\n" & o
+
+    block markersOutOfOrder:
+      const
+        beginMark = "############# begin Atlas config section ##########"
+        endMark = "############# end Atlas config section   ##########"
+      (o, c) = check("", @[])
+      doAssert c == 0, "an empty dependency fixture:\n" & o
+      let root = fx / ("p" & $n)
+      let lockText = readFile(root / "atlas.lock")
+
+      # The end mark is above the begin mark: it does not close the section.
+      let swapped =
+        [endMark, "--noNimblePath", beginMark, "--path:\"src\"", ""].join("\n")
+      writeFile(root / "nim.cfg", swapped)
+      (o, c) = run("regen --root:" & quoteShell(root))
+      doAssert c == 1 and "no end mark" in o, "regen accepted swapped marks:\n" & o
+      doAssert readFile(root / "nim.cfg") == swapped and
+        readFile(root / "atlas.lock") == lockText, "a refused regen wrote something"
+
+      # A stray end mark above a complete section is a project line, kept by regen.
+      let stray = [endMark, "--path:\"src\"", beginMark, "--noNimblePath", endMark, ""]
+      writeFile(root / "nim.cfg", stray.join("\n"))
+      (o, c) = run("regen --root:" & quoteShell(root))
+      doAssert c == 0 and readFile(root / "nim.cfg") == stray.join("\n"),
+        "regen changed a stray end mark or the project's lines:\n" & o
+      (o, c) = run("check --root:" & quoteShell(root))
+      doAssert c == 0, "check after regen with a stray end mark:\n" & o
 
     (o, c) =
       check("requires \"winim\"\n", @[("winim", winim, "requires \"child >= 1\"\n")])

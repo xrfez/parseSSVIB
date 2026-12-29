@@ -143,7 +143,7 @@ proc cfgSection(c: Ctx): seq[string] =
       inside = true
     if inside:
       result.add line
-    if line == endMark:
+    if inside and line == endMark:
       break
   result.add ""
 
