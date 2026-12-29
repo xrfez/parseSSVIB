@@ -385,7 +385,7 @@ proc readVibInfo*(path: string, sampleIntervalUs = DefaultIntervalUs): VibInfo =
     try:
       size = f.getFileSize # of the open file: a path's size can lag on Windows
       if size > MaxVibBytes:
-        raiseFormat(path & " is larger than any .vib file", 0)
+        raiseFormat(path & ": the file is larger than any .vib file", 0)
       got = f.readBuffer(addr head[0], int(min(size, int64(head.len))))
     finally:
       f.close()
@@ -486,7 +486,7 @@ proc readVibInto*(
     try:
       let size = f.getFileSize # of the open file: a path's size can lag on Windows
       if size > MaxVibBytes:
-        raiseFormat(path & " is larger than any .vib file", 0)
+        raiseFormat(path & ": the file is larger than any .vib file", 0)
       buffer.setLen(int(size))
       if size > 0 and f.readBuffer(addr buffer[0], int(size)) != int(size):
         raise newException(IOError, "the file is shorter than its size says")

@@ -13,7 +13,9 @@
 ## the name number not reset, `nameNumberReset` fails. `lyingSize` fails only on a 32-bit
 ## build. With `namingFile` taken from `readVibInto` or from `readVibInfo`, or with std's `open`
 ## in place of `openFile`, `errorsNamePath` fails; with the text of `namingFile` made before its
-## `try`, `reuse` fails.
+## `try`, `reuse` fails. With the oversized-file message still `path & " is larger..."`,
+## `sizeLimit` fails. With `open` left out of the allocation baseline, `reuse` fails on
+## Windows (`readVibInto` allocCount 10, the name 8).
 
 import std/[math, os, sequtils, strutils]
 import parseSSVIB/[decode, types]
@@ -313,10 +315,10 @@ proc main*() =
           )
         doAssert false, "was read " & $attempt
       except VibFormatError as e:
-        doAssert "larger than any .vib file" in e.msg or "larger than any" in e.msg,
-          e.msg
-        doAssert attempt == 3 or (e.msg.startsWith(big) and e.msg.count(big) == 1),
-          e.msg
+        doAssert "larger than any .vib file" in e.msg, e.msg
+        doAssert attempt == 3 or
+          e.msg.startsWith(big & ": the file is larger than any .vib file"), e.msg
+        doAssert attempt == 3 or e.msg.count(big) == 1, e.msg
     doAssert buffer.len == 0, "the buffer was grown before the size was checked"
     # a file of exactly the limit is not refused for its size (here: not a .vib file)
     let edge = dir / "edge.VIB"
@@ -521,11 +523,17 @@ proc main*() =
       doAssert shot.frames == frameCount(syn) and buffer.len == 47 + 26 * shot.frames
       sameShot(shot, readVib(dir / name))
     doAssert shot.nameNumber == 2
-    # a good file allocates nothing in the reader itself: only `nameNumberOf`, which cuts the
-    # name out of the path, takes short-lived strings
+    # a good file allocates nothing in the reader itself. The baseline is what the
+    # reader does outside its own work: open and close the file, then `nameNumberOf`.
+    # On Windows `open` takes two short-lived wide strings (the name and the mode);
+    # `nameNumberOf` cuts the name out of the path.
     let path = dir / "0001.VIB"
     readVibInto(path, shot, buffer)
     let start = getAllocStats()
+    block:
+      var opened: File
+      doAssert open(opened, path)
+      opened.close()
     discard nameNumberOf(path)
     let ofName = getAllocStats() - start
     doAssert ofName != default(AllocStats), "nothing is counted: see tdecode.nims"
