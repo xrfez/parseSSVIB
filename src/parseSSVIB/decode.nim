@@ -355,18 +355,33 @@ proc parseVibInfo*(
 proc fileError(path: string, e: ref Exception) {.noinline, noreturn.} =
   raise newException(IOError, "cannot read " & path & ": " & e.msg)
 
+proc openFile(path: string): File =
+  ## `path` opened for reading. The `IOError` has no path, unlike that of std's `open`:
+  ## `fileError` adds it.
+  if not open(result, path):
+    raise newException(IOError, "the file cannot be opened")
+
+template namingFile(path: string, body: untyped) =
+  ## Runs `body`, which decodes the bytes of the file at `path`: a `VibFormatError` (or its
+  ## child) leaves with `path` before its words, its type and offset as they were.
+  try:
+    body
+  except VibFormatError as e:
+    e.msg = path & ": " & e.msg
+    raise
+
 proc readVibInfo*(path: string, sampleIntervalUs = DefaultIntervalUs): VibInfo =
   ## The `VibInfo` of the file at `path`, reading its first 47 bytes and nothing else
   ## (see `parseVibInfo`); `nameNumber` is set from the name. Raises `VibFormatError` for
   ## a file that is not a signature record or is larger than `MaxVibBytes`,
-  ## `VibIncompleteError` for a header cut short or no frame, `IOError` with the path for
-  ## a file that cannot be read, and `ValueError` for an interval (500 us by default) that
-  ## is not positive and finite.
+  ## `VibIncompleteError` for a header cut short or no frame (the message of both begins
+  ## with `path`), `IOError` with the path for a file that cannot be read, and `ValueError`
+  ## for an interval (500 us by default) that is not positive and finite.
   var head: array[VibHeaderBytes, byte]
   var size = 0'i64
   var got = 0
   try:
-    let f = open(path, fmRead)
+    let f = openFile(path)
     try:
       size = f.getFileSize # of the open file: a path's size can lag on Windows
       if size > MaxVibBytes:
@@ -382,7 +397,8 @@ proc readVibInfo*(path: string, sampleIntervalUs = DefaultIntervalUs): VibInfo =
     raise newException(
       IOError, "cannot read " & path & ": the file changed while it " & "was read"
     )
-  result = parseVibInfo(head.toOpenArray(0, got - 1), size, sampleIntervalUs)
+  namingFile(path):
+    result = parseVibInfo(head.toOpenArray(0, got - 1), size, sampleIntervalUs)
   result.nameNumber = nameNumberOf(path)
 
 proc decodeInto*(
@@ -462,10 +478,11 @@ proc readVibInto*(
   ## and decodes it into `s`; see `decodeInto`. Sets `nameNumber` from the name. Raises
   ## `VibFormatError` for a file that is not a signature record, or larger than
   ## `MaxVibBytes` (before it is read), `VibIncompleteError` for one cut short (with
-  ## `allowIncomplete` only when it has no whole frame), `IOError` with the path for one that
-  ## cannot be read, `ValueError` for an interval (500 us by default) not positive and finite.
+  ## `allowIncomplete` only when it has no whole frame), the message of both beginning with
+  ## `path`; `IOError` with the path for one that cannot be read, `ValueError` for an interval
+  ## (500 us by default) not positive and finite.
   try:
-    let f = open(path, fmRead)
+    let f = openFile(path)
     try:
       let size = f.getFileSize # of the open file: a path's size can lag on Windows
       if size > MaxVibBytes:
@@ -479,7 +496,8 @@ proc readVibInto*(
     fileError(path, e)
   except IOError as e:
     fileError(path, e)
-  decodeInto(s, buffer, allowIncomplete, sampleIntervalUs, findTrigger)
+  namingFile(path):
+    decodeInto(s, buffer, allowIncomplete, sampleIntervalUs, findTrigger)
   s.nameNumber = nameNumberOf(path)
 
 proc readVib*(
@@ -491,7 +509,8 @@ proc readVib*(
   ## Reads and decodes the file at `path`; `nameNumber` is set from the name, the interval is
   ## 500 us by default. Raises `VibFormatError`, `VibIncompleteError` and `ValueError` as
   ## `parseVib` does, `VibFormatError` also for a file larger than `MaxVibBytes`, and
-  ## `IOError` with the path for one that cannot be read.
+  ## `IOError` for one that cannot be read. Every message but the `ValueError`'s names `path`:
+  ## those of `VibFormatError` and `VibIncompleteError` begin with it.
   var buffer: seq[byte] = @[]
   result = VibShot()
   readVibInto(path, result, buffer, allowIncomplete, sampleIntervalUs, findTrigger)

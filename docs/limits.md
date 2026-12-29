@@ -49,7 +49,8 @@ reads outside its input, and sizes its memory from the input's length.
 | `VibWriteError` | in plain words | a shot or an option the writer cannot take | see below |
 
 `VibIncompleteError` is a `VibFormatError`: catch it first when you treat it differently. `offset`
-holds the byte where the problem is, or -1.
+holds the byte where the problem is, or -1. From `readVib`, `readVibInto` and `readVibInfo` the
+message of both begins with the path of the file.
 
 `VibWriteError` begins with the number of the file. The ones you may meet:
 

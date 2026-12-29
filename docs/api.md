@@ -133,7 +133,7 @@ proc parseVibInfo(data: openArray[byte]; sampleIntervalUs = DefaultIntervalUs): 
 proc readVibInfo(path: string; sampleIntervalUs = DefaultIntervalUs): VibInfo
 ```
 
-The `VibInfo` of the file at `path`, reading its first 47 bytes and nothing else (see `parseVibInfo`); `nameNumber` is set from the name. Raises `VibFormatError` for a file that is not a signature record or is larger than `MaxVibBytes`, `VibIncompleteError` for a header cut short or no frame, `IOError` with the path for a file that cannot be read, and `ValueError` for an interval (500 us by default) that is not positive and finite.
+The `VibInfo` of the file at `path`, reading its first 47 bytes and nothing else (see `parseVibInfo`); `nameNumber` is set from the name. Raises `VibFormatError` for a file that is not a signature record or is larger than `MaxVibBytes`, `VibIncompleteError` for a header cut short or no frame (the message of both begins with `path`), `IOError` with the path for a file that cannot be read, and `ValueError` for an interval (500 us by default) that is not positive and finite.
 
 ### `decodeInto`
 
@@ -165,7 +165,7 @@ proc readVibInto(path: string; s: var VibShot; buffer: var seq[byte];
                  findTrigger = true)
 ```
 
-Reads the file at `path` into `buffer` (which the caller keeps for the next file) and decodes it into `s`; see `decodeInto`. Sets `nameNumber` from the name. Raises `VibFormatError` for a file that is not a signature record, or larger than `MaxVibBytes` (before it is read), `VibIncompleteError` for one cut short (with `allowIncomplete` only when it has no whole frame), `IOError` with the path for one that cannot be read, `ValueError` for an interval (500 us by default) not positive and finite.
+Reads the file at `path` into `buffer` (which the caller keeps for the next file) and decodes it into `s`; see `decodeInto`. Sets `nameNumber` from the name. Raises `VibFormatError` for a file that is not a signature record, or larger than `MaxVibBytes` (before it is read), `VibIncompleteError` for one cut short (with `allowIncomplete` only when it has no whole frame), the message of both beginning with `path`; `IOError` with the path for one that cannot be read, `ValueError` for an interval (500 us by default) not positive and finite.
 
 ### `readVib`
 
@@ -174,7 +174,7 @@ proc readVib(path: string; allowIncomplete = false;
              sampleIntervalUs = DefaultIntervalUs; findTrigger = true): VibShot
 ```
 
-Reads and decodes the file at `path`; `nameNumber` is set from the name, the interval is 500 us by default. Raises `VibFormatError`, `VibIncompleteError` and `ValueError` as `parseVib` does, `VibFormatError` also for a file larger than `MaxVibBytes`, and `IOError` with the path for one that cannot be read.
+Reads and decodes the file at `path`; `nameNumber` is set from the name, the interval is 500 us by default. Raises `VibFormatError`, `VibIncompleteError` and `ValueError` as `parseVib` does, `VibFormatError` also for a file larger than `MaxVibBytes`, and `IOError` for one that cannot be read. Every message but the `ValueError`'s names `path`: those of `VibFormatError` and `VibIncompleteError` begin with it.
 
 ## parseSSVIB/sweep
 

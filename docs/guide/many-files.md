@@ -16,7 +16,7 @@ for path in commandLineParams():
     if not info.complete:
       echo "  ", info.incompleteWhy
   except VibFormatError, IOError:
-    echo path.extractFilename, "  ", getCurrentExceptionMsg()
+    echo getCurrentExceptionMsg() # it names the path
 ```
 
 ```text
@@ -49,7 +49,7 @@ for path in commandLineParams():
     readVibInto(path, shot, buffer)
     echo path.extractFilename, "  ", shot.len, " frames, trigger ", shot.triggerFrame
   except VibFormatError, IOError:
-    echo path.extractFilename, "  ", getCurrentExceptionMsg()
+    echo getCurrentExceptionMsg() # it names the path
 ```
 
 ```text
@@ -80,7 +80,7 @@ proc decodeAll(paths: seq[string]) {.thread.} =
       readVibInto(path, shot, buffer)
       frames.atomicInc(shot.len)
     except VibFormatError, IOError:
-      stderr.writeLine(path & ": " & getCurrentExceptionMsg())
+      stderr.writeLine(getCurrentExceptionMsg()) # it names the path
 
 var shares: array[4, seq[string]]
 for i, path in commandLineParams():
