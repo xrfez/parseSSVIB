@@ -90,6 +90,7 @@ The guards:
 `tests/tfuzzreplay.nim` runs it without libFuzzer.
 
 `tests/interop/`, which only CI's job `interop` runs, opens written SEG-Y with segyio and ObsPy.
+CI's `install` job runs the README's install commands and example from an empty folder on Linux and Windows.
 
 ## Dependencies
 
