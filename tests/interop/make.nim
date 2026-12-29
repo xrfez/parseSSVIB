@@ -1,7 +1,9 @@
 ## Writes what tests/interop/read.py opens with segyio and ObsPy: one synthetic shot in five
-## SEG-Y forms, and its nine channels as raw float32 (`ch0.f32` to `ch8.f32`, in the
-## machine's byte order; read.py takes them as little-endian). It is no test of `nim test`:
-## CI's job `interop` runs both. By hand, from the checkout:
+## SEG-Y forms, plus the nine channels and computed ground force as raw float32
+## (`ch0.f32` to `ch9.f32`). The files use the machine's byte order. The reader
+## expects little-endian data. CI's `interop` job runs both scripts.
+##
+## Run the same check from the checkout.
 ##
 ##   nim c -r tests/interop/make.nim <folder>
 ##   python3 -m venv <venv>
@@ -23,14 +25,17 @@ proc writeForms(s: VibShot, folder: string) =
   s.writeSegy(folder / "rev1_plain.sgy", rev1, noBlock)
   s.writeSegy(folder / "rev0_plain.sgy", rev0, noBlock)
 
+proc writeChannel(path: string, samples: openArray[float32]) =
+  let
+    bytes = samples.len * sizeof(float32)
+    file = open(path, fmWrite)
+  doAssert file.writeBuffer(addr samples[0], bytes) == bytes, "short write"
+  file.close()
+
 proc writeChannels(s: VibShot, folder: string) =
   for c in VibChannel:
-    let
-      samples = s.samples(c)
-      bytes = samples.len * sizeof(float32)
-      file = open(folder / ("ch" & $ord(c) & ".f32"), fmWrite)
-    doAssert file.writeBuffer(addr samples[0], bytes) == bytes, "short write"
-    file.close()
+    writeChannel(folder / ("ch" & $ord(c) & ".f32"), s.samples(c))
+  writeChannel(folder / "ch9.f32", s.groundForce(vsB))
 
 proc main() =
   if paramCount() != 1:
