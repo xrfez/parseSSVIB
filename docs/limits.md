@@ -78,6 +78,8 @@ holds the byte where the problem is, or -1.
 
 ## Common mistakes
 
+**My program does not open the SEG-Y file.** See [Which file for which reader](guide/write-segy-segd.md#which-file-for-which-reader).
+
 **Taking the start time for the trigger.** `start` is the second the recording began.
 
 ```nim fragment
