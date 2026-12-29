@@ -12,6 +12,8 @@
 ## clean (`registry`); with the table's means written as 0, `blockGolden` fails; with
 ## `firstFrame` written as 0, `segy` fails for the external converter; with the incomplete
 ## words not cut, `incomplete` fails; with the Rev 0 refusal left out, `refusals` fails;
+## with that refusal after the folder is made, `refusals` fails with
+## "refused writeSegyTo created a folder";
 ## with `writeSegdTo` not passing the serial, `serials` fails; with `datFileNumber` not
 ## written, `blockGolden` fails; with the block's clock taking the trigger time of a shot
 ## without a trigger frame, `segy` fails. Not mutated: the rebuilding of traces from the table
@@ -800,6 +802,13 @@ proc main*() =
     except VibWriteError as e:
       doAssert "Rev 1 or later" in e.msg and "vendorLayout" in e.msg, e.msg
     doAssert not fileExists(dir / "r0.sgy")
+    # writeSegyTo must refuse before it makes the folder
+    try:
+      discard s.writeSegyTo(dir / "new", 1234, rev0)
+      doAssert false, "Rev 0 was written with the layout into a new folder"
+    except VibWriteError as e:
+      doAssert "Rev 1 or later" in e.msg and "vendorLayout" in e.msg, e.msg
+    doAssert not dirExists(dir / "new"), "refused writeSegyTo created a folder"
     s.writeSegy(dir / "r0.sgy", rev0, VibWriteOptions(vendorLayout: false))
     # the block's "none" cannot be given as a number
     for (what, o) in [

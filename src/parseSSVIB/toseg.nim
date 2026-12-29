@@ -416,6 +416,18 @@ proc addShotBlock*(w: var SeismicWriter, s: VibShot, opts = VibWriteOptions()) =
   translating(s, "SEG-Y"):
     w.addStanza("parseSSVIB", "Shot v1", block0)
 
+proc checkSegyFile(s: VibShot, opts: SegyOutputOptions, vib: VibWriteOptions) =
+  ## What a SEG-Y file must pass before a folder or a file is made: the options, and
+  ## the vendor layout's refusal of Rev 0 (no extended textual header). Not for a
+  ## caller's own writer: `writeSegyTraces` and `textCards` keep `checkOptions`.
+  checkOptions(s, vib, false, int(opts.revision.major))
+  if vib.vendorLayout and opts.revision.major < 1:
+    fail(
+      s,
+      "the vendor layout needs SEG-Y Rev 1 or later (Rev 0 has no extended " &
+        "textual header): choose a later revision or set vendorLayout to false",
+    )
+
 proc writeSegy*(
     s: VibShot, path: string, opts = SegyOutputOptions(), vib = VibWriteOptions()
 ) =
@@ -425,13 +437,7 @@ proc writeSegy*(
   ## `VibWriteError` for a shot or an option that cannot be written (docs/limits.md; an
   ## `externalConverter` shot needs a Rev 1 `opts.revision`), and `IOError` when the file
   ## cannot be written, or with the writer's diagnostics when it reports any.
-  checkOptions(s, vib, false, int(opts.revision.major))
-  if vib.vendorLayout and opts.revision.major < 1:
-    fail(
-      s,
-      "the vendor layout needs SEG-Y Rev 1 or later (Rev 0 has no extended " &
-        "textual header): choose a later revision or set vendorLayout to false",
-    )
+  checkSegyFile(s, opts, vib)
   var o = opts
   if o.text.len == 0:
     o.text = textCards(s, vib)
@@ -545,7 +551,7 @@ proc writeSegyTo*(
   ## or the file cannot be written.
   var v = vib
   v.controllerSerial = serial
-  checkOptions(s, v, false, int(opts.revision.major))
+  checkSegyFile(s, opts, v)
   result = claimedPath(s, serial, folder, ".sgy", overwrite)
   writeClaimed(result, overwrite):
     s.writeSegy(result, opts, v)
