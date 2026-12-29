@@ -89,6 +89,8 @@ The guards:
 `tests/fuzz/fuzzparse.nim` is a libFuzzer target for `parseVib`; its header says how to build it.
 `tests/tfuzzreplay.nim` runs it without libFuzzer.
 
+`tests/interop/`, which only CI's job `interop` runs, opens written SEG-Y with segyio and ObsPy.
+
 ## Dependencies
 
 `atlas.lock` pins them. `nim depsStatus` and `nim depsCheck` compare `deps/`, `nim.cfg` and the
