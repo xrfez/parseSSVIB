@@ -28,6 +28,7 @@
 ## Skipping validation in `check` hid bad marks behind advice to run `regen`.
 ## Trimming marks rejected ordinary project lines. Checking marks on `add --dry`
 ## refused a preview that should leave both files alone.
+## Rebuilding the Atlas section from paths alone lost its feature define on a real add.
 
 import std/[json, os, osproc, strutils]
 
@@ -316,11 +317,18 @@ proc main() =
     doAssert " -> deps/foo," in o, "add cut the path at RUNNER~1:\n" & o
     doAssert "NOT IN THE LOCK" in o, "add counted b/foo as the package itself:\n" & o
 
+    # A real add keeps the project's own lines and the Atlas section's feature define.
     for gone in [false, true]:
-      discard check("", @[])
+      discard check("requires \"winim\"\n", @[("winim", winim, "")])
       let root = fx / ("p" & $n)
       let own = "--path:\"src\"\n"
-      writeFile(root / "nim.cfg", own & readFile(root / "nim.cfg"))
+      let define = "--define:\"feature.foo.x\""
+      let before =
+        own & readFile(root / "nim.cfg").replace(endMark, define & "\n\n" & endMark)
+      writeFile(root / "nim.cfg", before)
+      let given = parseFile(root / "atlas.lock")
+      given["nimcfg"] = %before.split("\n")
+      writeFile(root / "atlas.lock", given.pretty(2))
       (o, c) = run("regen --root:" & quoteShell(root))
       doAssert c == 0, o
       if gone:
@@ -330,6 +338,12 @@ proc main() =
       let cfg = readFile(root / "nim.cfg")
       doAssert cfg.startsWith(own) and "--path:\"deps/foo\"" in cfg,
         "add did not keep project lines, nim.cfg gone = " & $gone & ":\n" & cfg
+      doAssert cfg.count(define) == 1, "add lost the section's define:\n" & cfg
+      doAssert cfg.splitLines ==
+        @[
+          own.strip, beginMark, "--noNimblePath", "--path:\"deps/foo\"",
+          "--path:\"deps/winim\"", define, endMark, "",
+        ], "add duplicated Atlas section lines or kept blank entries:\n" & cfg
       var locked: seq[string] = @[]
       for line in parseFile(root / "atlas.lock")["nimcfg"]:
         locked.add line.getStr

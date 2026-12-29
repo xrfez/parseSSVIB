@@ -130,9 +130,15 @@ proc pathLines(c: Ctx): seq[string] =
   c.cfgLines.filterIt(it.startsWith("--path:"))
 
 proc setPathLines(c: var Ctx, paths: seq[string]) =
-  ## Rebuilds the lock's nimcfg from `paths` (sorted, as Atlas writes them).
+  ## Rebuilds the lock's nimcfg from `paths` (sorted, as Atlas writes them). What else the
+  ## section holds stays, such as the define of a feature.
+  let others = c.cfgLines.filterIt(
+    it.len > 0 and it notin [beginMark, "--noNimblePath", endMark] and
+      not it.startsWith("--path:")
+  )
   var lines = @[beginMark, "--noNimblePath"]
   lines.add paths.deduplicate.sorted
+  lines.add others
   lines.add [endMark, ""]
   c.lock["nimcfg"] = %lines
 
