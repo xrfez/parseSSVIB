@@ -25,6 +25,7 @@
 ## Without `export types` in `decode`, this test cannot name `VibShot` or catch its errors.
 ## Without the time additions, `timeOrder`, `timeConversion` and `windowMembership`
 ## cannot compile. With either window end excluded, `windowMembership` fails at that end.
+## With `toVibTime` using `t.utc`, `timeConversionInThreads` leaves a UTC zone per thread.
 ## Without the frame predicate and setter, the trigger tests cannot compile. Without
 ## either frame bound or the NaN refusal, `setTriggerFrame` accepts that input.
 ## With the frame window used for every shot, `triggerWindow` fails for a shot without
@@ -808,9 +809,56 @@ proc main*() =
         nanosecond: 123_456_789,
       )
     doAssert vib.toTime == utcTime and utcTime.toVibTime == vib
-    doAssert beforeEpoch.toVibTime.toTime == beforeEpoch
+    doAssert beforeEpoch.toVibTime ==
+      VibTime(
+        year: 1969,
+        month: 12,
+        day: 31,
+        hour: 23,
+        minute: 59,
+        second: 59,
+        nanosecond: 999_999_999,
+      )
+    doAssert initTime(253402300800, 0).toVibTime ==
+      VibTime(year: 10000, month: 1, day: 1)
+    doAssert dateTime(-401, mFeb, 1, zone = utc()).toTime.toVibTime ==
+      VibTime(year: -401, month: 2, day: 1)
     doAssert leap.toTime.toVibTime ==
       VibTime(year: 2017, month: 1, day: 1, nanosecond: 123_456_789)
+
+  block timeConversionDays:
+    const SecondsPerDay = 86_400
+    let endDay = dateTime(10000, mJan, 1, zone = utc()).toTime.toUnix div SecondsPerDay
+    for day in 0'i64 ..< endDay:
+      let t = initTime(day * SecondsPerDay + 43_507, 987_654_321)
+      let date = t.utc
+      let vib = t.toVibTime
+      doAssert vib ==
+        VibTime(
+          year: date.year,
+          month: ord(date.month),
+          day: date.monthday,
+          hour: date.hour,
+          minute: date.minute,
+          second: date.second,
+          nanosecond: date.nanosecond,
+        ), "wrong UTC fields for day " & $day
+      doAssert vib.toTime == t, "wrong POSIX time for day " & $day
+
+  block timeConversionInThreads:
+    privateAccess(AllocStats)
+
+    proc convert() {.thread.} =
+      doAssert initTime(951868800, 123_456_789).toVibTime ==
+        VibTime(year: 2000, month: 3, day: 1, nanosecond: 123_456_789)
+
+    let before = getAllocStats()
+    for _ in 1 .. 100:
+      var worker: Thread[void]
+      createThread(worker, convert)
+      joinThread(worker)
+    let stats = getAllocStats() - before
+    doAssert stats.allocCount == stats.deallocCount, "toVibTime in threads: " & $stats
 
   block times:
     let t = VibTime(

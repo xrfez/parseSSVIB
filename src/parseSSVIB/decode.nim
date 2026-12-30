@@ -136,18 +136,26 @@ func toTime*(t: VibTime): Time =
 
 func toVibTime*(t: Time): VibTime =
   ## Converts `t` to a UTC date and time, preserving its nanoseconds.
-  # The UTC zone has a fixed offset and needs no local timezone lookup.
-  {.cast(noSideEffect).}:
-    let date = t.utc
-    result = VibTime(
-      year: date.year,
-      month: ord(date.month),
-      day: date.monthday,
-      hour: date.hour,
-      minute: date.minute,
-      second: date.second,
-      nanosecond: date.nanosecond,
-    )
+  # Invert posixSeconds in 400-year eras starting in March. This avoids the
+  # std/times UTC zone allocation that survives its thread.
+  let seconds = t.toUnix
+  let day = seconds.floorDiv(86400) + 719468
+  let era = day.floorDiv(146097)
+  let dayOfEra = int(day - era * 146097)
+  let yearOfEra =
+    (dayOfEra - dayOfEra div 1460 + dayOfEra div 36524 - dayOfEra div 146096) div 365
+  let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra div 4 - yearOfEra div 100)
+  let marchMonth = (5 * dayOfYear + 2) div 153
+  let secondOfDay = int(seconds.floorMod(86400))
+  result = VibTime(
+    year: int(era * 400 + yearOfEra) + marchMonth div 10, # January and February
+    month: (marchMonth + 2) mod 12 + 1,
+    day: dayOfYear - (153 * marchMonth + 2) div 5 + 1,
+    hour: secondOfDay div 3600,
+    minute: secondOfDay div 60 mod 60,
+    second: secondOfDay mod 60,
+    nanosecond: t.nanosecond,
+  )
 
 func `$`*(t: VibTime): string =
   ## ISO 8601 with microseconds, `2001-02-03T04:05:06.789000Z`.
