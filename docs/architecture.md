@@ -1,6 +1,7 @@
 # parseSSVIB: architecture
 
-How the code is laid out and why. Keep it true: change it in the same commit as the code.
+How the code is laid out and why, and how to build and test it. Keep it true: change it in the same
+commit as the code.
 
 ## Modules
 
@@ -58,6 +59,30 @@ buffer and its own open writer. A parseSEG writer that a caller opens in a
 thread needs [two casts for now](guide/many-files.md#several-threads). For independent writes, give each
 writer a distinct output path. By default `writeSegyTo` and `writeSegdTo` claim the name
 exclusively, so only one thread or process can take it.
+
+## Developing
+
+Fill `deps/` with `atlas rep atlas.lock` (Atlas comes with Nim). It also puts back the lock's copies
+of nim.cfg and the nimble file: record your own changes to them first with
+`nim r tools/deps.nim regen`. Add a library with `atlas use`, then `atlas pin`. `atlas use` solves
+the whole graph again and may move other libraries: read `git diff atlas.lock` before you commit.
+To build and test in a container, with nothing installed but Docker or an editor that supports dev
+containers, see [contrib/devcontainer/README.md](../contrib/devcontainer/README.md).
+
+```sh
+nim test            # every tests/t*.nim, several at a time (debug)
+nim test tunits     # one file, or several names
+nim testRelease     # the same in -d:release and -d:danger; takes names too
+nim asan            # the same under AddressSanitizer (Linux, clang); takes names too
+nim bench           # decoder speed on synthetic files
+nim docs            # API docs into htmldocs/
+nim apidoc          # docs/api.md from the doc comments
+nim fmt             # format every Nim file with nph
+nim depsCheck       # do deps/, nim.cfg and atlas.lock agree?
+```
+
+Options come only after a name: `nim test tunits --once`. The header of
+[tests/tester.nim](../tests/tester.nim) lists them, and says how to give one for every file.
 
 ## Tests
 
