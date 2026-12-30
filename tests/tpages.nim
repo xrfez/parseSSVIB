@@ -16,7 +16,8 @@
 ## "```nim fragment". One program imports all plain ```nim blocks. It takes two files made
 ## with tests/vibsynth.nim, `0001.VIB` (6601 frames) and `0002.VIB` (3601 frames, a later start),
 ## and with PARSESEG_VENDOR_PATH set to the repository's vendormaps/. Before each example the folder
-## of those paths is made anew, with fresh copies, and becomes the current one.
+## of those files is made anew, with fresh copies, and becomes the current one. The program gets the
+## two names without a folder, as a reader types them, so a page can show a path its example prints.
 ##
 ## A "```text" block is what the example before it prints: its lines must come out, together and in
 ## that order; decimals beyond the sixth are not compared, the last digits of a fit may differ
@@ -34,6 +35,7 @@
 ## module beside it, showing what an `except` leaves out, keeping the compiler's notes on effects,
 ## or leaving the compiler's NaN as it is. In README.md's example, `doAssert shot.len < 0` inside
 ## the loop fails it, as does a misspelled vendor map field in the guide's read-back example.
+## Given the two files by their full paths, README.md's example fails: it prints the path it wrote.
 ## With `docs/limits.md` renamed in the doc comment of `toseg`'s `writeSegy` and `nim apidoc` run,
 ## `checkPaths` fails, and with the page's name back in, it passes.
 ## The "```nim program" in many-files.md runs separately on folders. Its three "```console"
@@ -617,7 +619,7 @@ proc runExamples(root: string, pages: seq[string]) =
     quoteShellCommand(
       @[getCurrentCompilerExe(), "r", "--hints:off", "--warnings:off"] & paths &
         @["--nimcache:" & scratch / "cache", scratch / "examples.nim"] &
-        Files.mapIt(work / it)
+        @Files # by name: `fresh` makes their folder the current one
     ),
     workingDir = scratch,
   )
