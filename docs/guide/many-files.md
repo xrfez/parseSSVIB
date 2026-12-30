@@ -98,17 +98,19 @@ echo frames.load, " frames"
 ```
 
 `writeSegy`, `writeSegd`, `writeSegyTo` and `writeSegdTo` can be called from a `{.thread.}`
-proc as they are, and several threads may read one `VibShot` at a time, as long as none
-changes it; who opens a parseSEG writer in a thread to put many shots in one file wraps
-`openSeismicWriter` and `close` in `{.cast(gcsafe).}:`, until parseSEG marks them, and the
-appending procs of this library need nothing:
+proc as they are. Several threads may read one `VibShot` at a time, as long as none changes it.
+
+Who opens a parseSEG writer in a thread, to put [many shots in one file](#many-shots-in-one-file),
+wraps `openSeismicWriter` and `close` in `{.cast(gcsafe).}:` until parseSEG marks them. The procs
+of this library that append to it need nothing:
 
 ```nim fragment
 {.cast(gcsafe).}:
-  w = openSeismicWriter(path, opts)
-w.writeSegyTraces(shot)
+  var w = openSeismicWriter(path, SegyOutputOptions()) # Rev 2.1
+w.writeSegyTraces(shot, extHeader = true, major = 2)
 {.cast(gcsafe).}:
-  discard w.close()
+  for problem in w.close():
+    echo problem
 ```
 
 ## Many shots in one file
