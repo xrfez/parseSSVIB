@@ -22,8 +22,9 @@ quality: it hands your QC the samples and judges none.
   into a frame: a copy cut short": [What an error means](docs/limits.md#what-an-error-means).
 - **Measured:** 1700 to 2200 files a second decoded, 1400 to 1900 with the trigger fit, on
   GitHub's Linux machines in December 2026, which differ from run to run. CI's job `linux` prints
-  it on every push of code (`nim bench`). Those are synthetic files (12 s records, one in eight
-  4 s), already in the system's cache. [Measure your own](docs/guide/many-files.md#how-fast-it-is).
+  it on pushes of code to `main` and `devel` (`nim bench`). Those are synthetic files (12 s after
+  the trigger, one in eight 4 s, and about 0.3 s before it on top), already in the system's cache.
+  [Measure your own](docs/guide/many-files.md#how-fast-it-is).
 - **Decoding needs the standard library alone.** `import parseSSVIB/decode` builds without
   parseSEG, which only the writers use:
   [Layers and import rules](docs/architecture.md#layers-and-import-rules).
