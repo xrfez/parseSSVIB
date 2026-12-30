@@ -24,6 +24,8 @@
 ## With the `tryRemoveFile` of `writeClaimed` taken out, `exclusiveClaim` fails.
 ## Without the library's GC-safety cast, `parallelWriters` does not compile. With one
 ## extra frame per shot in the parallel output, its byte comparison fails.
+## `-d:parallelWritersOnly` runs only `parallelWriters`, for ThreadSanitizer:
+## `nim c -r --cc:clang -d:useMalloc -d:noSignalHandler -d:parallelWritersOnly --passC:-fsanitize=thread --passL:-fsanitize=thread tests/tseg.nim`.
 
 import std/[atomics, math, options, os, sequtils, strutils]
 import parseSEG

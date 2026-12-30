@@ -97,8 +97,19 @@ echo frames.load, " frames"
 10202 frames
 ```
 
-You can write SEG-Y and SEG-D from a `{.thread.}` proc too. Give each thread its own shot
-and open writer. Threads can write to the same folder when each file has a distinct name.
+`writeSegy`, `writeSegd`, `writeSegyTo` and `writeSegdTo` can be called from a `{.thread.}`
+proc as they are, and several threads may read one `VibShot` at a time, as long as none
+changes it; who opens a parseSEG writer in a thread to put many shots in one file wraps
+`openSeismicWriter` and `close` in `{.cast(gcsafe).}:`, until parseSEG marks them, and the
+appending procs of this library need nothing:
+
+```nim fragment
+{.cast(gcsafe).}:
+  w = openSeismicWriter(path, opts)
+w.writeSegyTraces(shot)
+{.cast(gcsafe).}:
+  discard w.close()
+```
 
 ## Many shots in one file
 

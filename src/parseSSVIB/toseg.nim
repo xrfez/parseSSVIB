@@ -47,8 +47,12 @@
 ## bytes; polarity is as recorded. `addShotBlock` and `withVibShotCard` serve a writer
 ## of many shots.
 ##
-## The writers can be called from a `{.thread.}` proc. Give each thread its own shot
-## and writer, and use distinct output paths for independent writes.
+## `writeSegy`, `writeSegd`, `writeSegyTo` and `writeSegdTo` can be called from a
+## `{.thread.}` proc as they are. Several threads may read one `VibShot` at a time,
+## as long as none changes it. Who opens a parseSEG writer in a thread to put many
+## shots in one file wraps `openSeismicWriter` and `close` in `{.cast(gcsafe).}:`,
+## until parseSEG marks them; the appending procs of this library need nothing.
+## Independent writes use distinct paths.
 ##
 ## **Errors.** A value the format cannot hold or an option that makes no sense raises
 ## `VibWriteError` with plain words: a constant a physical trace needs and the caller
@@ -259,7 +263,9 @@ template translating(s: VibInfo, what: string, body: untyped) =
     fail(s, failure)
 
 template callWriter(call: untyped) =
-  # Each writer owns its sink and buffers. Keep the cast until parseSEG's close is gcsafe.
+  # Each writer owns its sink and buffers. The cast stays until parseSEG's base
+  # method `close`, and the forward declaration of `checkRecordingTime`
+  # (model/writefile.nim), are gcsafe.
   {.cast(gcsafe).}:
     call
 
@@ -459,7 +465,7 @@ proc writeSegy*(
   ## `VibWriteError` for a shot or an option that cannot be written (docs/limits.md; an
   ## `externalConverter` shot needs a Rev 1 `opts.revision`), and `IOError` when the file
   ## cannot be written, or with the writer's diagnostics when it reports any.
-  ## Can be called from a `{.thread.}` proc with that thread's own shot and output path.
+  ## Can be called from a `{.thread.}` proc as it is. Threads may share the shot if none changes it.
   checkSegyFile(s, opts, vib)
   var o = opts
   if o.text.len == 0:
@@ -484,7 +490,7 @@ proc writeSegd*(s: VibShot, path: string, vib = VibWriteOptions()) =
   ## incomplete recording. Raises `VibWriteError` for a shot or an option that cannot be
   ## written (docs/limits.md), and `IOError` when the file cannot be written, or with the
   ## writer's diagnostics when it reports any.
-  ## Can be called from a `{.thread.}` proc with that thread's own shot and output path.
+  ## Can be called from a `{.thread.}` proc as it is. Threads may share the shot if none changes it.
   checkOptions(s, vib, true)
   var w: SeismicWriter
   translating(s, "SEG-D"):

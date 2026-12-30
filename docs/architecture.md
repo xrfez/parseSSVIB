@@ -51,9 +51,13 @@ parseSEG's writer does the rest. What it refuses comes back as a `VibWriteError`
 
 ## Threads and data ownership
 
-parseSSVIB has no shared mutable state. Its readers and writers can be called from `{.thread.}`
-procs. Each thread uses its own shots, buffers, and open writers. For independent writes, give
-each writer a distinct output path. By default `writeSegyTo` and `writeSegdTo` claim the name
+parseSSVIB has no shared mutable state. Its readers, and `writeSegy`, `writeSegd`,
+`writeSegyTo` and `writeSegdTo`, can be called from a `{.thread.}` proc as they are. Several
+threads may read one `VibShot` at a time, as long as none changes it; each thread keeps its own
+buffer and its own open writer. Who opens a parseSEG writer in a thread to put many shots in
+one file wraps `openSeismicWriter` and `close` in `{.cast(gcsafe).}:`, until parseSEG marks
+them; the appending procs of this library need nothing. For independent writes, give each
+writer a distinct output path. By default `writeSegyTo` and `writeSegdTo` claim the name
 exclusively, so only one thread or process can take it.
 
 ## Tests
