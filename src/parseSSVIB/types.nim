@@ -131,3 +131,13 @@ const
   VibFrameBytes* = 26 ## the size of a frame: one sample of every channel
   VibSignatureKind* = 11 ## the value of byte 3 of the records this library decodes
   MaxVibBytes* = 64 shl 20 ## larger files are refused before reading
+
+func `<`*(a, b: VibTime): bool =
+  ## True when `a` is before `b`, to the nanosecond. Second 60 sorts after second 59
+  ## of the same minute and before second 0 of the next minute.
+  (a.year, a.month, a.day, a.hour, a.minute, a.second, a.nanosecond) <
+    (b.year, b.month, b.day, b.hour, b.minute, b.second, b.nanosecond)
+
+func `<=`*(a, b: VibTime): bool {.inline.} =
+  ## True when `a` is before or equal to `b`, with the same ordering as `<`.
+  not (b < a)

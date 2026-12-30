@@ -133,9 +133,7 @@ if shot.complete and not shot.endsInSweep: keep(shot)  # right
 **Pairing a `.dat` file by its time without the window.** `setTrigger` takes any valid date.
 
 ```nim fragment
-shot.setTrigger(t)                                     # wrong when t is another sweep's
-let w = shot.triggerWindow
-if posixTime(t) >= w.lo and posixTime(t) <= w.hi:      # right
+if shot.inTriggerWindow(t):
   shot.setTrigger(t)
 ```
 

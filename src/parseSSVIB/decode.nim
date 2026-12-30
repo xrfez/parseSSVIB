@@ -26,7 +26,7 @@
 ## to call from several threads on different files and objects (there is no global
 ## state).
 
-import std/[math, os, strutils]
+import std/[math, os, strutils, times]
 import ./[sweep, types]
 export types
 
@@ -129,6 +129,26 @@ func posixTime*(t: VibTime): float64 =
   ## about 0.2 microseconds of a time near now: keep `t` where an exact time matters).
   float64(posixSeconds(t)) + float64(t.nanosecond) / 1e9
 
+func toTime*(t: VibTime): Time =
+  ## Converts a valid UTC date and time to `std/times.Time` at nanosecond precision.
+  ## Second 60 becomes second 0 of the next minute, with the same nanoseconds.
+  initTime(posixSeconds(t), t.nanosecond)
+
+func toVibTime*(t: Time): VibTime =
+  ## Converts `t` to a UTC date and time, preserving its nanoseconds.
+  # The UTC zone has a fixed offset and needs no local timezone lookup.
+  {.cast(noSideEffect).}:
+    let date = t.utc
+    result = VibTime(
+      year: date.year,
+      month: ord(date.month),
+      day: date.monthday,
+      hour: date.hour,
+      minute: date.minute,
+      second: date.second,
+      nanosecond: date.nanosecond,
+    )
+
 func `$`*(t: VibTime): string =
   ## ISO 8601 with microseconds, `2001-02-03T04:05:06.789000Z`.
   intToStr(t.year, 4) & "-" & intToStr(t.month, 2) & "-" & intToStr(t.day, 2) & "T" &
@@ -217,6 +237,12 @@ func triggerWindow*(s: VibShot): tuple[lo, hi: float64] =
     result = (at, at + 1.02)
   else:
     result = (base + 0.2, base + 1.5)
+
+func inTriggerWindow*(s: VibShot, t: VibTime): bool =
+  ## True when `posixTime(t)` lies within `triggerWindow(s)`, including both ends.
+  let window = s.triggerWindow
+  let at = posixTime(t)
+  at >= window.lo and at <= window.hi
 
 proc setTrigger*(s: var VibShot, t: VibTime, frame = NaN) =
   ## Records the trigger time from elsewhere (the `.dat` file of the sweep): `t`, UTC.

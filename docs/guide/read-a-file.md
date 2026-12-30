@@ -93,8 +93,7 @@ for path in commandLineParams():
   of tsEstimated, tsGiven:
     echo "trigger at frame ", shot.triggerFrame, " +- ", shot.triggerSigmaFrames
     echo "sweep from ", shot.sweep.startHz, " Hz, ", shot.sweep.rateHzPerS, " Hz/s"
-  let window = shot.triggerWindow
-  if posixTime(trigger) >= window.lo and posixTime(trigger) <= window.hi:
+  if shot.inTriggerWindow(trigger):
     shot.setTrigger(trigger) # the time only: the estimated frame stays
     echo "trigger time ", shot.trigger
   else:
@@ -122,8 +121,12 @@ frames off.
 
 **When you know better.** The exact trigger time is in the `.dat` file of the same sweep.
 `setTrigger(shot, time)` records it and keeps the estimated frame. `setTrigger(shot, time, frame)`
-replaces the frame too. `triggerWindow` gives the POSIX seconds the trigger must lie in, to find
-the `.dat` file that belongs to a `.vib`; `setTrigger` does not check it.
+replaces the frame too. Use `inTriggerWindow(shot, time)` to check that a `.dat` file's time falls
+within the shot's window, including both ends. `triggerWindow` gives those ends in POSIX seconds.
+
+Compare `VibTime` values with `<` and `<=` at nanosecond precision. `toTime` and `toVibTime`
+convert between `VibTime` and `std/times.Time` in UTC. `toTime` maps a leap second to the first
+second of the next minute with the same nanoseconds.
 
 ## Units
 

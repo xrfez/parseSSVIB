@@ -9,8 +9,11 @@
 ## exported whole, `helpersHidden` names `checkBlockFields`; with `VibShotMagic` left out
 ## of the list, `namesPublic` names it. With the diagnostics type still private,
 ## `namesPublic` cannot find `VibDiagnosticsError`.
+## Without the time additions, `timeNamesPublic` fails to find the new API.
 
 import parseSSVIB
+from parseSSVIB/decode import nil
+from parseSSVIB/types import nil
 from parseSSVIB/toseg as direct import nil
 
 template eachWay(name, check: untyped) =
@@ -27,6 +30,20 @@ template hidden(name: untyped) =
   doAssert not declared(name), astToStr(name) & " is public"
 
 proc main*() =
+  block timeNamesPublic:
+    public(toTime)
+    public(toVibTime)
+    public(inTriggerWindow)
+    public(parseSSVIB.toTime)
+    public(parseSSVIB.toVibTime)
+    public(parseSSVIB.inTriggerWindow)
+    public(decode.toTime)
+    public(decode.toVibTime)
+    public(decode.inTriggerWindow)
+    let t = VibTime(year: 2001, month: 1, day: 1)
+    doAssert compiles(types.`<`(t, t)) and compiles(types.`<=`(t, t))
+    doAssert compiles(parseSSVIB.`<`(t, t)) and compiles(parseSSVIB.`<=`(t, t))
+
   block namesPublic:
     eachWay(VibDiagnosticsError, public)
     eachWay(VibShotCardText, public)

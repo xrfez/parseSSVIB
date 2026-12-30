@@ -9,6 +9,8 @@
 ## first bytes. `writeSegy`, `writeSegd` and the `To` forms hand the shot to
 ## parseSEG's writers; `scaleOf`, `physical` and `groundForce` turn counts into
 ## physical values with constants the caller gives.
+## `inTriggerWindow` checks a trigger time against the shot's window. `VibTime`
+## compares to the nanosecond and converts to and from `std/times.Time`.
 ##
 ## Catch `VibError, IOError` to handle refusals and I/O errors. A
 ## `VibDiagnosticsError` is an `IOError` with diagnostics for a finished file.

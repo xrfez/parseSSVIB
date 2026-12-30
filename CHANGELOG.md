@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Compare `VibTime` values to the nanosecond with `<` and `<=`, and convert them to and
+  from `std/times.Time` with `toTime` and `toVibTime`. Use `inTriggerWindow` to check
+  whether a `.dat` file's trigger time fits the shot.
 - Catch `VibError, IOError` to handle refusals and I/O errors in a batch.
   `VibFormatError` and `VibWriteError` now derive from `VibError`, which derives from
   `ValueError`. An existing `except ValueError` still catches the same errors and now

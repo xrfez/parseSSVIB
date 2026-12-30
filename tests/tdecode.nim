@@ -23,8 +23,10 @@
 ## With the decoder still raising `ValueError`, `errorsNamePath`, `interval`, `infoOnly`,
 ## `setTrigger` and `stems` miss those refusals when catching `VibError`.
 ## Without `export types` in `decode`, this test cannot name `VibShot` or catch its errors.
+## Without the time additions, `timeOrder`, `timeConversion` and `windowMembership`
+## cannot compile. With either window end excluded, `windowMembership` fails at that end.
 
-import std/[importutils, math, os, sequtils, strutils]
+import std/[importutils, math, os, sequtils, strutils, times]
 import parseSSVIB/decode
 import vibsynth
 
@@ -721,6 +723,66 @@ proc main*() =
     w = n.triggerWindow
     doAssert abs(w.lo - (posixTime(n.start) + 0.2)) < 1e-6 and
       abs(w.hi - (posixTime(n.start) + 1.5)) < 1e-6
+
+  block windowMembership:
+    var s = parseVib(synthVib(SynthVib(afterTrigger: 20)))
+    var earliest = s.start
+    earliest.nanosecond = 200_000_000
+    var latest = s.start
+    inc latest.second
+    latest.nanosecond = 500_000_000
+    doAssert s.inTriggerWindow(earliest), "includes the earliest time without a frame"
+    doAssert s.inTriggerWindow(latest), "includes the latest time without a frame"
+    s = parseVib(synthVib(SynthVib(preTrigger: 600.0)))
+    s.setTrigger(latest, 1000.0)
+    earliest.nanosecond = 500_000_000
+    latest.nanosecond = 520_000_000
+    doAssert s.inTriggerWindow(earliest), "includes the earliest time with a frame"
+    doAssert s.inTriggerWindow(latest), "includes the latest time with a frame"
+    earliest.nanosecond -= 1_000
+    latest.nanosecond += 1_000
+    doAssert not s.inTriggerWindow(earliest), "excludes times before the window"
+    doAssert not s.inTriggerWindow(latest), "excludes times after the window"
+
+  block timeOrder:
+    let
+      beforeLeap = VibTime(
+        year: 2016,
+        month: 12,
+        day: 31,
+        hour: 23,
+        minute: 59,
+        second: 59,
+        nanosecond: 999_999_999,
+      )
+      leap = VibTime(year: 2016, month: 12, day: 31, hour: 23, minute: 59, second: 60)
+      newYear = VibTime(year: 2017, month: 1, day: 1)
+      nextNanosecond = VibTime(year: 2017, month: 1, day: 1, nanosecond: 1)
+    for (earlier, later) in [
+      (beforeLeap, leap), (leap, newYear), (newYear, nextNanosecond)
+    ]:
+      doAssert earlier < later and earlier <= later and earlier != later
+      doAssert not (later < earlier) and not (later <= earlier)
+    doAssert newYear == newYear and newYear <= newYear and not (newYear < newYear)
+
+  block timeConversion:
+    let
+      utcTime = initTime(951868800, 123_456_789)
+      vib = VibTime(year: 2000, month: 3, day: 1, nanosecond: 123_456_789)
+      beforeEpoch = initTime(-1, 999_999_999)
+      leap = VibTime(
+        year: 2016,
+        month: 12,
+        day: 31,
+        hour: 23,
+        minute: 59,
+        second: 60,
+        nanosecond: 123_456_789,
+      )
+    doAssert vib.toTime == utcTime and utcTime.toVibTime == vib
+    doAssert beforeEpoch.toVibTime.toTime == beforeEpoch
+    doAssert leap.toTime.toVibTime ==
+      VibTime(year: 2017, month: 1, day: 1, nanosecond: 123_456_789)
 
   block times:
     let t = VibTime(
