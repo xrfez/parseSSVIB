@@ -19,7 +19,8 @@
 ## the tester built as bin/tester; with the task's --flags before the caller's, in `testRelease`
 ## and in `asan`; with old logs removed before --check-args leaves; with a task's name compared
 ## letter by letter; with NIM_DEV_MIN_GB read when the first file starts; with the error of the
-## last removal not caught, which hid the check that failed.
+## last removal not caught, which hid the check that failed; and without waiting for a tester
+## held open for writing on Linux ("Text file busy").
 
 import std/[os, osproc, sequtils, streams, strutils, times]
 
@@ -53,6 +54,32 @@ proc testerPrograms(checkout: string): seq[string] =
     doAssert not path.lastPathPart.startsWith("tester-build-"), "left behind: " & path
     if path.lastPathPart.startsWith("tester-task-"):
       result.add path
+
+proc checkHeldOpen(checkout: string) =
+  ## A built tester that another program has open for writing for a while: Linux refuses to start
+  ## it ("Text file busy"), and `nim test` waits.
+  createDir(checkout / "tests")
+  copyFile(
+    currentSourcePath().parentDir.parentDir / "config.nims", checkout / "config.nims"
+  )
+  writeFile(checkout / "tests" / "tester.nim", "echo \"it runs\"\n")
+  let nim = getCurrentCompilerExe()
+  let (first, firstCode) =
+    execCmdEx(quoteShell(nim) & " --skipParentCfg test", workingDir = checkout)
+  doAssert firstCode == 0, first
+  let held = open(testerPrograms(checkout)[0], fmReadWriteExisting)
+  let waiting = startProcess(
+    nim,
+    workingDir = checkout,
+    args = ["--skipParentCfg", "test"],
+    options = {poStdErrToStdOut},
+  )
+  sleep 3000
+  held.close
+  let output = waiting.outputStream.readAll
+  let code = waiting.waitForExit
+  waiting.close
+  doAssert code == 0 and "it runs" in output, "exit " & $code & ":\n" & output
 
 proc checkAtOnce(checkout: string) =
   ## Three `nim test` at once in a checkout without a built tester, and a fourth that has to build
@@ -286,6 +313,8 @@ doAssert defined(extra)
     checkAtOnce(fx / "at once")
     checkBroken(outer)
     checkHashed(fx / "hashed")
+    when defined(linux):
+      checkHeldOpen(fx / "held open")
     putEnv("NIM_DEV_MIN_GB", "many")
     let (wrong, wrongCode) = task("test tquoted")
     doAssert wrongCode == 2 and "NIM_DEV_MIN_GB needs a whole number" in wrong,
