@@ -6,11 +6,13 @@ on:
     paths:
       - '**'
       - '!**.md'
+      - 'README.md'
   pull_request:
     branches: [ main, devel ]
     paths:
       - '**'
       - '!**.md'
+      - 'README.md'
   workflow_dispatch:     # the "Run workflow" button
 
 permissions:
@@ -237,3 +239,130 @@ jobs:
         run: |
           nim c -r --hints:off --warnings:off tests/interop/make.nim "$RUNNER_TEMP/interop"
           python tests/interop/read.py "$RUNNER_TEMP/interop"
+
+  install:
+    # A fork's head commit cannot be fetched from the upstream URL in the README.
+    if: ${{ !github.event.repository.private && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      INSTALL_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.INSTALL_SHA }}
+          persist-credentials: false
+
+      - name: Nim
+        if: runner.os == 'Linux'
+        run: |
+          a=linux_x64 f="$RUNNER_TEMP/nim.tar.xz"
+          get() {
+            for try in 1 2 3; do
+              if curl -fsSL --connect-timeout 20 --speed-limit 100000 --speed-time 30 --max-time 300 -o "$f" "$1"; then
+                echo "$NIM_SHA256_LINUX_X64  $f" | sha256sum --check --strict - && return 0
+                echo "::warning::wrong checksum: $1"
+                return 1
+              fi
+              sleep 5
+            done
+            return 1
+          }
+          get "https://nim-lang.org/download/nim-${NIM_VERSION}-${a}.tar.xz" ||
+            get "https://github.com/nim-lang/nightlies/releases/download/${NIM_NIGHTLY}/nim-${NIM_VERSION}-${a}.tar.xz"
+          mkdir -p "$RUNNER_TEMP/nim" && tar -xJf "$f" -C "$RUNNER_TEMP/nim" --no-same-owner --strip-components=1
+          echo "$RUNNER_TEMP/nim/bin" >> "$GITHUB_PATH"
+
+      - name: Nim
+        if: runner.os == 'Windows'
+        run: |
+          dir=$(cygpath -u "$RUNNER_TEMP")
+          f="$dir/nim.zip"
+          get() {
+            for try in 1 2 3; do
+              if curl -fsSL --connect-timeout 20 --speed-limit 100000 --speed-time 30 --max-time 300 -o "$f" "$1"; then
+                echo "$NIM_SHA256_WINDOWS_X64 *$f" | sha256sum --check --strict - && return 0
+                echo "::warning::wrong checksum: $1"
+                return 1
+              fi
+              sleep 5
+            done
+            return 1
+          }
+          get "https://nim-lang.org/download/nim-${NIM_VERSION}_x64.zip" ||
+            get "https://github.com/nim-lang/nightlies/releases/download/${NIM_NIGHTLY}/nim-${NIM_VERSION}-windows_x64.zip"
+          "$(cygpath -S)/tar.exe" -xf "$(cygpath -w "$f")" -C "$(cygpath -w "$dir")"
+          cygpath -w "$dir/nim-${NIM_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Run the README install and example
+        run: |
+          checkout=$PWD
+          fail() { echo "$*" >&2; exit 1; }
+          readme_block() {
+            awk -v heading="## $1" -v fence="\`\`\`$2" '
+              { sub(/\r$/, "") }
+              $0 == heading { section = 1; next }
+              section && /^## / { exit }
+              section && $0 == fence { copying = 1; next }
+              copying && $0 == "```" { exit }
+              copying { print }
+            ' "$checkout/README.md"
+          }
+
+          # Seen to fail with atlas init or the package URL deleted from Install.
+          install=$(readme_block Install sh)
+          grep -Fxq 'atlas init' <<< "$install" || fail 'README Install is missing atlas init'
+          install=$(awk -v use='atlas use https://github.com/xrfez/parseSSVIB' -v sha="$INSTALL_SHA" '
+            $0 == use { $0 = $0 "#" sha; pinned = 1 }
+            { print }
+            END { if (!pinned) exit 1 }
+          ' <<< "$install") || fail 'README Install is missing the parseSSVIB Atlas URL'
+
+          temp=$RUNNER_TEMP
+          if [ "$RUNNER_OS" = Windows ]; then temp=$(cygpath -u "$temp"); fi
+          scratch=$(mktemp -d "$temp/install.XXXXXX")
+          for try in 1 2 3; do
+            mkdir "$scratch/$try"
+            # Trace the commands, including the URL with its added commit pin.
+            if (cd "$scratch/$try" && bash -ex -c "$install"); then break; fi
+            echo "README install failed (try $try of 3)"
+            # A failing install must stop here before the example runs.
+            if [ "$try" = 3 ]; then exit 1; fi
+            sleep 60
+          done
+          # Add the Nimble install here when parseSEG no longer needs the missing file (through 0.33.0).
+
+          cd "$scratch/$try/vibwork"
+          readme_block Example nim > vib.nim
+          nim c -r --hints:off --outdir:. "$checkout/tests/install/makevib.nim"
+          nim c -r vib.nim 0001.VIB > actual.txt
+
+          normalize_output() {
+            awk -v native="${1:-}" '
+              BEGIN { number = "[-+]?[0-9]+([.][0-9]+)?([eE][-+]?[0-9]+)?" }
+              { sub(/\r$/, "") }
+              NR == 2 && $0 ~ ("^trigger at frame " number " \\+- " number "$") {
+                $0 = sprintf("trigger at frame %.3f +- %.3f", $4, $6)
+              }
+              NR == 3 && native == "Windows" { gsub(/\\/, "/") }
+              { print }
+            '
+          }
+          readme_block Example text | normalize_output > expected.txt
+          normalize_output "$RUNNER_OS" < actual.txt > output.txt
+          # Seen to fail with the shown frame count changed or the SEG-Y file removed.
+          diff -u expected.txt output.txt
+          segy=$(sed -n '3p' output.txt)
+          test -f "$segy" || fail "Example did not write $segy"
+
+          printf '%s\n' 'import parseSSVIB/[decode, types]' > decoder.nim
+          nim c --skipCfg --skipUserCfg --skipParentCfg --skipProjCfg --noNimblePath \
+            --path:deps/parseSSVIB/src decoder.nim
