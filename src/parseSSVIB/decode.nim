@@ -225,6 +225,10 @@ func samples*(s: VibShot, v: VibCycleValue): seq[float32] =
   ## The per-cycle value `v` as stored.
   s.cycle[v]
 
+func hasTrigger*(s: VibShot): bool {.inline.} =
+  ## True when the shot has a trigger frame, estimated or supplied by the caller.
+  not s.triggerFrame.isNaN
+
 func triggerWindow*(s: VibShot): tuple[lo, hi: float64] =
   ## The POSIX seconds the trigger lies in, for pairing the file with the `.dat` of
   ## its sweep. With a trigger frame known: the start second plus the frame times
@@ -232,7 +236,7 @@ func triggerWindow*(s: VibShot): tuple[lo, hi: float64] =
   ## start second in every file seen). Without one: the start second plus 0.2 to
   ## 1.5 s (the trigger lay 0.30 to 1.41 s after it).
   let base = posixTime(s.start)
-  if not s.triggerFrame.isNaN:
+  if s.hasTrigger:
     let at = base + s.triggerFrame * s.sampleIntervalUs / 1e6
     result = (at, at + 1.02)
   else:
@@ -244,6 +248,18 @@ func inTriggerWindow*(s: VibShot, t: VibTime): bool =
   let at = posixTime(t)
   at >= window.lo and at <= window.hi
 
+proc setTriggerFrame*(s: var VibShot, frame: float64) =
+  ## Sets the fractional trigger frame, with source `tsGiven` and NaN uncertainty.
+  ## Raises `VibError` if `frame` is NaN or outside 0 to `s.len`, inclusive.
+  if not (frame >= 0 and frame <= float64(s.len)):
+    raise newException(
+      VibError,
+      "the trigger frame " & $frame & " is outside the shot's " & $s.len & " frames",
+    )
+  s.triggerFrame = frame
+  s.triggerSigmaFrames = NaN
+  s.triggerSource = tsGiven
+
 proc setTrigger*(s: var VibShot, t: VibTime, frame = NaN) =
   ## Records the trigger time from elsewhere (the `.dat` file of the sweep): `t`, UTC.
   ## `frame` is the trigger as a fractional frame and replaces the estimate (source
@@ -252,14 +268,7 @@ proc setTrigger*(s: var VibShot, t: VibTime, frame = NaN) =
   if not validTime(t):
     raise newException(VibError, "the trigger time " & $t & " is not a valid date")
   if not frame.isNaN:
-    if not (frame >= 0 and frame <= float64(s.len)):
-      raise newException(
-        VibError,
-        "the trigger frame " & $frame & " is outside the shot's " & $s.len & " frames",
-      )
-    s.triggerFrame = frame
-    s.triggerSigmaFrames = NaN
-    s.triggerSource = tsGiven
+    s.setTriggerFrame(frame)
   s.trigger = t
   s.triggerKnown = true
 

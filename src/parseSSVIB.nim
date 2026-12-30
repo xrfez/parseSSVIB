@@ -11,6 +11,7 @@
 ## physical values with constants the caller gives.
 ## `inTriggerWindow` checks a trigger time against the shot's window. `VibTime`
 ## compares to the nanosecond and converts to and from `std/times.Time`.
+## `hasTrigger` checks for a trigger frame. `setTriggerFrame` supplies the frame alone.
 ##
 ## Catch `VibError, IOError` to handle refusals and I/O errors. A
 ## `VibDiagnosticsError` is an `IOError` with diagnostics for a finished file.

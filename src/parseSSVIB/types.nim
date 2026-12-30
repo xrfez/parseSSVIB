@@ -87,7 +87,7 @@ type
   VibTriggerSource* = enum ## Where a shot's trigger frame comes from.
     tsNone ## no trigger frame
     tsEstimated ## from the reference (the sweep fit)
-    tsGiven ## set by the caller (`setTrigger`)
+    tsGiven ## set by the caller (`setTriggerFrame` or `setTrigger`)
 
   VibInfo* = object of RootObj
     ## Everything but the samples: what a file list shows (`readVibInfo`).

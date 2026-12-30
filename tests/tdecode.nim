@@ -25,6 +25,10 @@
 ## Without `export types` in `decode`, this test cannot name `VibShot` or catch its errors.
 ## Without the time additions, `timeOrder`, `timeConversion` and `windowMembership`
 ## cannot compile. With either window end excluded, `windowMembership` fails at that end.
+## Without the frame predicate and setter, the trigger tests cannot compile. Without
+## either frame bound or the NaN refusal, `setTriggerFrame` accepts that input.
+## With the frame window used for every shot, `triggerWindow` fails for a shot without
+## a frame. With the optional frame passed unconditionally, `setTrigger(t)` refuses NaN.
 
 import std/[importutils, math, os, sequtils, strutils, times]
 import parseSSVIB/decode
@@ -675,8 +679,32 @@ proc main*() =
     let p = parseVib(synthVib(pulse))
     doAssert not p.sweep.valid and p.triggerSource == tsNone and p.triggerFrame.isNaN
 
+  block setTriggerFrame:
+    var s = parseVib(synthVib(SynthVib(afterTrigger: 20)), findTrigger = false)
+    doAssert not s.hasTrigger, "a shot without a frame has no trigger"
+    s.setTriggerFrame(0.0)
+    doAssert s.hasTrigger, "a caller's frame is known"
+    doAssert s.triggerFrame == 0.0 and s.triggerSource == tsGiven and
+      s.triggerSigmaFrames.isNaN
+    doAssert not s.triggerKnown and s.trigger == VibTime()
+    let t = VibTime(year: 2001, month: 2, day: 3)
+    s.setTrigger(t)
+    s.setTriggerFrame(float64(s.len))
+    doAssert s.triggerFrame == float64(s.len)
+    doAssert s.triggerKnown and s.trigger == t
+    let before = $s
+    for bad in [-0.5, float64(s.len) + 1, NaN]:
+      try:
+        s.setTriggerFrame(bad)
+        doAssert false, "setTriggerFrame accepted " & $bad
+      except VibError as e:
+        doAssert e.msg ==
+          "the trigger frame " & $bad & " is outside the shot's " & $s.len & " frames"
+      doAssert $s == before, "a refused frame leaves the shot unchanged"
+
   block setTrigger:
     var s = parseVib(synthVib(SynthVib(preTrigger: 650.25)))
+    doAssert s.hasTrigger, "an estimated frame is known"
     let est = s.triggerFrame
     let t = VibTime(
       year: 2001,

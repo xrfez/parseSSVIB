@@ -68,12 +68,12 @@ The file does not say which frame is the trigger. `readVib` estimates it from th
 controller starts the sweep's phase at the trigger, so a straight-line sweep fitted to the zero
 crossings of the reference gives the instant of phase 0, to a fraction of a frame.
 
-`shot.triggerSource` says where the trigger frame came from:
+`shot.hasTrigger` tells you whether a trigger frame is known. `shot.triggerSource` gives its source.
 
 | `triggerSource` | `triggerFrame` | `triggerSigmaFrames` |
 |---|---|---|
 | `tsEstimated` | the fit's | the fit's formal error, one sigma, in frames |
-| `tsGiven` | yours, by `setTrigger` | NaN |
+| `tsGiven` | yours, by `setTriggerFrame` or `setTrigger` | NaN |
 | `tsNone` | NaN: unknown | NaN |
 
 ```nim
@@ -121,7 +121,8 @@ frames off.
 
 **When you know better.** The exact trigger time is in the `.dat` file of the same sweep.
 `setTrigger(shot, time)` records it and keeps the estimated frame. `setTrigger(shot, time, frame)`
-replaces the frame too. Use `inTriggerWindow(shot, time)` to check that a `.dat` file's time falls
+replaces the frame too. Use `setTriggerFrame(shot, frame)` when you only know the frame.
+Use `inTriggerWindow(shot, time)` to check that a `.dat` file's time falls
 within the shot's window, including both ends. `triggerWindow` gives those ends in POSIX seconds.
 
 Compare `VibTime` values with `<` and `<=` at nanosecond precision. `toTime` and `toVibTime`

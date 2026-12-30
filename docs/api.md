@@ -110,6 +110,14 @@ func samples(s: VibShot; v: VibCycleValue): seq[float32]
 
 The per-cycle value `v` as stored.
 
+### `hasTrigger`
+
+```nim fragment
+func hasTrigger(s: VibShot): bool
+```
+
+True when the shot has a trigger frame, estimated or supplied by the caller.
+
 ### `triggerWindow`
 
 ```nim fragment
@@ -125,6 +133,14 @@ func inTriggerWindow(s: VibShot; t: VibTime): bool
 ```
 
 True when `posixTime(t)` lies within `triggerWindow(s)`, including both ends.
+
+### `setTriggerFrame`
+
+```nim fragment
+proc setTriggerFrame(s: var VibShot; frame: float64)
+```
+
+Sets the fractional trigger frame, with source `tsGiven` and NaN uncertainty. Raises `VibError` if `frame` is NaN or outside 0 to `s.len`, inclusive.
 
 ### `setTrigger`
 
@@ -621,7 +637,7 @@ The linear-sweep fit of the reference (`fitSweep`). `valid` is false for a pulse
 VibTriggerSource = enum
   tsNone,                   ## no trigger frame
   tsEstimated,              ## from the reference (the sweep fit)
-  tsGiven                    ## set by the caller (`setTrigger`)
+  tsGiven                    ## set by the caller (`setTriggerFrame` or `setTrigger`)
 ```
 
 Where a shot's trigger frame comes from.

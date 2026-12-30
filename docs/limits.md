@@ -7,7 +7,7 @@ Nothing here is guessed in silence: each is a default you can change.
 | Choice | Default | Where to change it |
 |---|---|---|
 | Sample interval | 500 us, that of every file seen | `sampleIntervalUs` of the readers |
-| Trigger | [estimated from the reference](guide/read-a-file.md#the-trigger) | `findTrigger = false`, `setTrigger(shot, time, frame)` |
+| Trigger | [estimated from the reference](guide/read-a-file.md#the-trigger) | `findTrigger = false`, `setTrigger(shot, time, frame)`, or `setTriggerFrame(shot, frame)` |
 | Time axis | [t = 0 at the trigger](guide/write-segy-segd.md#the-time-axis) | `VibWriteOptions.timeAxis = vaRecord` |
 | Date and time in the headers | the second the recording began: not the time of t = 0, which is the trigger by default | `setTrigger` with the exact trigger time, on a shot that has a [trigger frame](guide/write-segy-segd.md#the-time-axis): then they are the time of t = 0 |
 | Controller serial | none | `serial` of `writeSegyTo` and `writeSegdTo`; `VibWriteOptions.controllerSerial` for the path forms |
@@ -48,7 +48,7 @@ Use `except VibError, IOError` to report errors per file and continue a batch.
 | `IOError` | cannot read ...; cannot create ... | the file system refused | check the path, the rights and the space |
 | `VibDiagnosticsError` | the writer's diagnostics | parseSEG finished the file and reported diagnostics | keep the file and review the diagnostics |
 | `VibError` | the sample interval ... | not positive and finite | give a real interval |
-| `VibError` | the trigger time ...; the trigger frame ... | not a date, or a frame outside the shot | check what you gave `setTrigger` |
+| `VibError` | the trigger time ...; the trigger frame ... | invalid date, frame outside the shot, or NaN passed to `setTriggerFrame` | check what you gave `setTrigger` or `setTriggerFrame` |
 | `VibError` | the controller serial must not be negative | `vibFileStem` needs a serial | give a serial of 0 or more |
 | `VibError` | the first bytes of the file are missing | `parseVibInfo(head, fileSize)` received too few header bytes | pass the first `min(fileSize, 47)` bytes |
 | `VibError` | the ... constant is nan | `physical` or `scaleOf` needs a constant you did not give | give it in `VibScale` |

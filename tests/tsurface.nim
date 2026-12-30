@@ -10,11 +10,16 @@
 ## of the list, `namesPublic` names it. With the diagnostics type still private,
 ## `namesPublic` cannot find `VibDiagnosticsError`.
 ## Without the time additions, `timeNamesPublic` fails to find the new API.
+## Without the frame additions, `frameNamesPublic` and `givenFrameHeader` cannot
+## use the new API. Without the setter's `tsGiven` assignment, the header assertion fails.
 
+import std/[os, strutils, tempfiles]
+from parseSEG import close, openSeismic, textHeader
 import parseSSVIB
 from parseSSVIB/decode import nil
 from parseSSVIB/types import nil
 from parseSSVIB/toseg as direct import nil
+import vibsynth
 
 template eachWay(name, check: untyped) =
   ## `check` of `name` as each kind of import spells it.
@@ -43,6 +48,28 @@ proc main*() =
     let t = VibTime(year: 2001, month: 1, day: 1)
     doAssert compiles(types.`<`(t, t)) and compiles(types.`<=`(t, t))
     doAssert compiles(parseSSVIB.`<`(t, t)) and compiles(parseSSVIB.`<=`(t, t))
+
+  block frameNamesPublic:
+    public(hasTrigger)
+    public(setTriggerFrame)
+    public(parseSSVIB.hasTrigger)
+    public(parseSSVIB.setTriggerFrame)
+    public(decode.hasTrigger)
+    public(decode.setTriggerFrame)
+
+  block givenFrameHeader:
+    var s = parseVib(synthVib(SynthVib(afterTrigger: 20)), findTrigger = false)
+    s.setTriggerFrame(40.25)
+    let dir = createTempDir("ssvib-tsurface-", "")
+    defer:
+      removeDir(dir)
+    let path = dir / "frame.sgy"
+    s.writeSegy(path, vib = VibWriteOptions(channels: {vcReference}, groundForce: {}))
+    var f = openSeismic(path)
+    defer:
+      f.close()
+    doAssert "trigger frame 40.250 given by the caller" in f.textHeader
+    doAssert "date/time is the second the recording began" in f.textHeader
 
   block namesPublic:
     eachWay(VibDiagnosticsError, public)
@@ -129,7 +156,6 @@ proc main*() =
     eachWay(OutTrace, hidden)
     eachWay(fail, hidden)
     eachWay(recordOf, hidden)
-    eachWay(hasTrigger, hidden)
     eachWay(originFrame, hidden)
     eachWay(ClockTime, hidden)
     eachWay(headerClock, hidden)
