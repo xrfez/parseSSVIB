@@ -3,8 +3,9 @@
 ## Unreleased
 
 - Compare `VibTime` values to the nanosecond with `<` and `<=`, and convert them to and
-  from `std/times.Time` with `toTime` and `toVibTime`. Use `inTriggerWindow` to check
-  whether a `.dat` file's trigger time fits the shot.
+  from `std/times.Time` with `toTime` and `toVibTime`. Conversion to `VibTime` uses
+  allocation-free UTC arithmetic. Use `inTriggerWindow` to check whether a `.dat` file's
+  trigger time fits the shot, with ends accurate to about a microsecond for dates near now.
 - Use `hasTrigger` to check for a trigger frame and `setTriggerFrame` to supply one
   when you only know the frame.
 - Catch `VibError, IOError` to handle refusals and I/O errors in a batch.

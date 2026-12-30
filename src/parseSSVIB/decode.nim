@@ -132,10 +132,13 @@ func posixTime*(t: VibTime): float64 =
 func toTime*(t: VibTime): Time =
   ## Converts a valid UTC date and time to `std/times.Time` at nanosecond precision.
   ## Second 60 becomes second 0 of the next minute, with the same nanoseconds.
+  ## An invalid date gives a meaningless time. Check `triggerKnown` before converting
+  ## a shot's `trigger`.
   initTime(posixSeconds(t), t.nanosecond)
 
 func toVibTime*(t: Time): VibTime =
   ## Converts `t` to a UTC date and time, preserving its nanoseconds.
+  ## This includes dates before 1970 and after 9999, which `setTrigger` refuses.
   # Invert posixSeconds in 400-year eras starting in March. This avoids the
   # std/times UTC zone allocation that survives its thread.
   let seconds = t.toUnix
@@ -252,6 +255,7 @@ func triggerWindow*(s: VibShot): tuple[lo, hi: float64] =
 
 func inTriggerWindow*(s: VibShot, t: VibTime): bool =
   ## True when `posixTime(t)` lies within `triggerWindow(s)`, including both ends.
+  ## For dates near now, the ends are accurate to about a microsecond.
   let window = s.triggerWindow
   let at = posixTime(t)
   at >= window.lo and at <= window.hi
@@ -270,6 +274,7 @@ proc setTriggerFrame*(s: var VibShot, frame: float64) =
 
 proc setTrigger*(s: var VibShot, t: VibTime, frame = NaN) =
   ## Records the trigger time from elsewhere (the `.dat` file of the sweep): `t`, UTC.
+  ## The time may fall outside the shot's `triggerWindow`.
   ## `frame` is the trigger as a fractional frame and replaces the estimate (source
   ## `tsGiven`, no uncertainty); NaN keeps the estimate. Raises `VibError` for a
   ## time that is not a valid date, or a frame beyond the shot's frames or below 0.

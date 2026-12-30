@@ -44,7 +44,7 @@ UTC POSIX seconds of `t`, with its nanoseconds as a fraction (a `float64` holds 
 func toTime(t: VibTime): Time
 ```
 
-Converts a valid UTC date and time to `std/times.Time` at nanosecond precision. Second 60 becomes second 0 of the next minute, with the same nanoseconds.
+Converts a valid UTC date and time to `std/times.Time` at nanosecond precision. Second 60 becomes second 0 of the next minute, with the same nanoseconds. An invalid date gives a meaningless time. Check `triggerKnown` before converting a shot's `trigger`.
 
 ### `toVibTime`
 
@@ -52,7 +52,7 @@ Converts a valid UTC date and time to `std/times.Time` at nanosecond precision. 
 func toVibTime(t: Time): VibTime
 ```
 
-Converts `t` to a UTC date and time, preserving its nanoseconds.
+Converts `t` to a UTC date and time, preserving its nanoseconds. This includes dates before 1970 and after 9999, which `setTrigger` refuses.
 
 ### `$`
 
@@ -132,7 +132,7 @@ The POSIX seconds the trigger lies in, for pairing the file with the `.dat` of i
 func inTriggerWindow(s: VibShot; t: VibTime): bool
 ```
 
-True when `posixTime(t)` lies within `triggerWindow(s)`, including both ends.
+True when `posixTime(t)` lies within `triggerWindow(s)`, including both ends. For dates near now, the ends are accurate to about a microsecond.
 
 ### `setTriggerFrame`
 
@@ -148,7 +148,7 @@ Sets the fractional trigger frame, with source `tsGiven` and NaN uncertainty. Ra
 proc setTrigger(s: var VibShot; t: VibTime; frame = NaN)
 ```
 
-Records the trigger time from elsewhere (the `.dat` file of the sweep): `t`, UTC. `frame` is the trigger as a fractional frame and replaces the estimate (source `tsGiven`, no uncertainty); NaN keeps the estimate. Raises `VibError` for a time that is not a valid date, or a frame beyond the shot's frames or below 0.
+Records the trigger time from elsewhere (the `.dat` file of the sweep): `t`, UTC. The time may fall outside the shot's `triggerWindow`. `frame` is the trigger as a fractional frame and replaces the estimate (source `tsGiven`, no uncertainty); NaN keeps the estimate. Raises `VibError` for a time that is not a valid date, or a frame beyond the shot's frames or below 0.
 
 ### `parseVibInfo`
 
@@ -722,7 +722,7 @@ MaxVibBytes = 67108864
 
 larger files are refused before reading
 
-### `&lt;`
+### `<`
 
 ```nim fragment
 func `<`(a, b: VibTime): bool
@@ -730,7 +730,7 @@ func `<`(a, b: VibTime): bool
 
 True when `a` is before `b`, to the nanosecond. Second 60 sorts after second 59 of the same minute and before second 0 of the next minute.
 
-### `&lt;=`
+### `<=`
 
 ```nim fragment
 func `<=`(a, b: VibTime): bool

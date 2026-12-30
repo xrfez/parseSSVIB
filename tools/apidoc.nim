@@ -122,8 +122,8 @@ proc section(title: string, entries: seq[JsonNode]): string =
     return
   result = "\n## " & title & "\n"
   for entry in entries:
-    result.add "\n### `" & entry["name"].getStr.strip(chars = {'`'}) &
-      "`\n\n```nim fragment\n" & entry.signature & "\n```\n"
+    let name = entry["name"].getStr.strip(chars = {'`'}).replace("&lt;", "<")
+    result.add "\n### `" & name & "`\n\n```nim fragment\n" & entry.signature & "\n```\n"
     let description = entry{"description"}.getStr.plain
     if description.len > 0:
       result.add "\n" & description & "\n"
