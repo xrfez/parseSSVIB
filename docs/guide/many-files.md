@@ -17,10 +17,14 @@ var written, refused: int
 proc collect(folder: string) =
   try:
     for kind, path in walkDir(folder, checkDir = true):
-      if kind == pcDir:
-        collect(path)
-      elif kind == pcFile and path.splitFile.ext.cmpIgnoreCase(".vib") == 0:
-        paths.add(path)
+      case kind
+      of pcDir: collect(path)
+      of pcLinkToDir: # it can lead round in a circle
+        stderr.writeLine(path, ": a link to a folder is not followed; name the folder itself")
+        inc refused
+      of pcFile, pcLinkToFile:
+        if path.splitFile.ext.cmpIgnoreCase(".vib") == 0:
+          paths.add(path)
   except OSError as e:
     stderr.writeLine(folder, ": ", osErrorMsg(OSErrorCode(e.errorCode)).strip)
     inc refused
@@ -51,9 +55,10 @@ else:
 setProgramResult(ord(written == 0 or refused > 0))
 ```
 
-The program searches folders recursively for files ending in `.vib` (ignoring case).
-It tries every file named on the command line, regardless of its extension, and counts
-a folder it cannot open as a refusal. With no files to try and no refusals, it prints
+The program searches folders recursively for files ending in `.vib` (ignoring case), and
+takes a link to a file like the file. It tries every file named on the command line,
+regardless of its extension, and counts a folder it cannot open, or a link to a folder
+inside a folder it searches, as a refusal. With no files to try and no refusals, it prints
 one line to stderr and exits with status 1.
 
 With one complete file, one cut short, one empty file, and one of another kind, the
@@ -86,8 +91,14 @@ With two complete files in `0042/20010203/`, the program exits with status 0.
 ```
 
 Save it as `dayfolder.nim` and run `nim c -r -d:release dayfolder.nim /path/to/day`.
-If your folders use a different layout, change the `let serial = ...` line to look up the
-controller's actual serial for each path.
+If your folders use a different layout, replace the `let serial = ...` line. For a folder of
+one vibrator, paste its number:
+
+```nim fragment
+    let serial = 1234'i64 # the controller's own number
+```
+
+With several vibrators, run the program once for each vibrator's folder, with its number.
 
 ## List files without decoding them
 
