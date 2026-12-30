@@ -59,14 +59,16 @@ echo written, " written, ", refused, " refused"
 quit(ord(refused > 0))
 ```
 
-Save it as `dayfolder.nim` and run
+Save it as `dayfolder.nim` in the folder made in [Install](../../README.md#install); saved
+anywhere else the compiler finds no parseSEG. Run it with
 `nim c -r -d:release dayfolder.nim /path/to/day /path/to/segy`.
 
 The program searches the first folder and every folder inside it for files ending in
 `.vib` (any case). A link to a file counts. Under the second folder it repeats each
 source path and adds `.sgy`. For example, `day/unitA/0001.VIB` becomes
-`segy/unitA/0001.VIB.sgy`. If the run stops during a write, it can leave a `.part`
-file, never an unfinished `.sgy`.
+`segy/unitA/0001.VIB.sgy`. A run cut off during a write can leave a file with `.sgy.part`
+in its name, which you can delete; an unfinished file never stands under the name `.sgy`.
+(Killed in the middle, parseSEG's own temporary file stays: `0001.VIB.sgy.part.<letters>.tmp`.)
 
 Any folder layout works. The `.vib` file does not hold the controller number, and the
 program never guesses it from folder names or puts it in the text header. For names
