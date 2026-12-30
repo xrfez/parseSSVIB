@@ -122,12 +122,15 @@ frames off.
 **When you know better.** The exact trigger time is in the `.dat` file of the same sweep.
 `setTrigger(shot, time)` records it and keeps the estimated frame. `setTrigger(shot, time, frame)`
 replaces the frame too. Use `setTriggerFrame(shot, frame)` when you only know the frame.
-Use `inTriggerWindow(shot, time)` to check that a `.dat` file's time falls
-within the shot's window, including both ends. `triggerWindow` gives those ends in POSIX seconds.
+Use `inTriggerWindow(shot, time)` to check that a `.dat` file's time falls within the shot's
+window, including both ends. `triggerWindow` gives those ends in POSIX seconds, accurate to about
+a microsecond for dates near now. `setTrigger` accepts valid dates outside the window.
 
 Compare `VibTime` values with `<` and `<=` at nanosecond precision. `toTime` and `toVibTime`
 convert between `VibTime` and `std/times.Time` in UTC. `toTime` maps a leap second to the first
-second of the next minute with the same nanoseconds.
+second of the next minute with the same nanoseconds. An invalid date gives a meaningless time, so
+check `triggerKnown` before converting a shot's `trigger`. `toVibTime` also converts dates before
+1970 and after 9999, which `setTrigger` refuses.
 
 ## Units
 

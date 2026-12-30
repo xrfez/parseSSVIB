@@ -3,8 +3,9 @@
 ## Unreleased
 
 - Compare `VibTime` values to the nanosecond with `<` and `<=`, and convert them to and
-  from `std/times.Time` with `toTime` and `toVibTime`. Use `inTriggerWindow` to check
-  whether a `.dat` file's trigger time fits the shot.
+  from `std/times.Time` with `toTime` and `toVibTime`. Conversion to `VibTime` uses
+  allocation-free UTC arithmetic. Use `inTriggerWindow` to check whether a `.dat` file's
+  trigger time fits the shot, with ends accurate to about a microsecond for dates near now.
 - Use `hasTrigger` to check for a trigger frame and `setTriggerFrame` to supply one
   when you only know the frame.
 - Catch `VibError, IOError` to handle refusals and I/O errors in a batch.
@@ -19,6 +20,8 @@
 - A refusal (`VibFormatError`, `VibIncompleteError`, `VibWriteError`, or the `IOError` for a file that cannot be read or a folder that cannot be made) no longer leaves an ORC cycle buffer behind when its thread exits.
 - `writeSegyTraces` refuses the external converter's traces in SEG-Y Rev 0 before appending any traces.
 - `writeSegyTo` refuses SEG-Y Rev 0 with the vendor layout before it makes the folder.
+- The `cannot create` messages from `writeSegyTo` and `writeSegdTo` keep the first
+  line of the file system error.
 - The message of a `VibFormatError` or `VibIncompleteError` from `readVib`, `readVibInto` and `readVibInfo` begins with the path of the file. The `IOError` for a file that cannot be opened names the path once, not twice.
 
 ## 0.1.3
