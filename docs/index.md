@@ -5,6 +5,7 @@ For people and for coding agents. Start here, and read the one page your task ne
 | You want to | Read |
 |---|---|
 | read a `.vib` file, and know what each channel is | [guide/read-a-file.md](guide/read-a-file.md) |
+| read the file in another language, or know the byte layout | [`.vib` byte layout](format.md) |
 | know where the trigger is, and how sure that is | [guide/read-a-file.md](guide/read-a-file.md#the-trigger) |
 | turn counts into pounds-force, g or percent, or compute the ground force | [guide/read-a-file.md](guide/read-a-file.md#units) |
 | write a file as SEG-Y or SEG-D | [guide/write-segy-segd.md](guide/write-segy-segd.md) |

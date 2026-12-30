@@ -1,16 +1,8 @@
 ## Decoder of a vibrator controller's `.vib` signature file.
 ## Import this module for the decoder and its public data and exception types.
 ##
-## A file is a 47-byte header and then fixed 26-byte frames to its end, all
-## little-endian: no blocks, no checksums, no record header and no sample count.
-##
-## | bytes | field |
-## |---|---|
-## | 0-2 | `VIB` |
-## | 3 | values per frame: 11 for the signature record this library decodes |
-## | 4-39 | nine `float32`: the LVDT calibrations, two unknowns, the hold-down weight, the accelerometer sensitivity twice, the baseplate and reaction-mass weights |
-## | 40-46 | the second, minute, hour, day and month (one byte each) and the year (`uint16`) the recording began |
-## | 47 + 26 k | frame k: nine `int16` (`VibChannel`) and two `float32` (`VibCycleValue`) |
+## A signature file has a 47-byte header followed by 26-byte frames to its end.
+## See ``docs/format.md`` for the byte layout and a Python reader.
 ##
 ## A frame is one sample of every channel. The sample interval, the trigger position
 ## and the sweep are not in the file: the interval is 500 us for every file seen (the
