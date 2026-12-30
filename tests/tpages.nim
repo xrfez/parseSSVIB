@@ -44,11 +44,15 @@
 ## a read error left uncaught or the input path used without `expandFilename`. A failed move
 ## prints an extra line with the full OSError message or the Windows line ending left on it.
 ## Each folder link survives its check if its own deferred cleanup is removed.
+## The format page fails with valveCal at offset 5, vvCycle2 set to 3 bytes, or vcReference
+## typed as uint16. Removing the index link leaves the format page unreachable.
+## In its Python reader, min in place of max prints -15000.0 counts, and removing the signature
+## check lets an input marked as the other kind through.
 
-import std/[os, osproc, sequtils, sets, strutils, tables]
+import std/[enumutils, os, osproc, sequtils, sets, strutils, tables]
 from std/unicode import Rune, `$`, `==`, isAlpha, runes, size, toLower
 import ../tools/apidoc
-import parseSSVIB/types
+import parseSSVIB/[decode, types]
 import ./vibsynth
 
 when defined(windows):
@@ -64,6 +68,7 @@ type Place = enum
   example ## a line of a whole Nim example
   program ## a standalone Nim program
   console ## what the standalone program prints
+  python ## a standalone Python program
 
 iterator places(page: string): (Place, string) =
   ## Each line of `page` with where it stands. A block opens with three or more backticks or
@@ -85,6 +90,7 @@ iterator places(page: string): (Place, string) =
         of "nim program": program
         of "console": console
         of "text": shown
+        of "python": python
         else: code
       yield (fence, line)
     elif open.len > 0 and mark.startsWith(open) and info.len == 0:
@@ -149,6 +155,100 @@ proc examples(page: string, source = example, output = shown): seq[Example] =
         result[^1].shown.add ""
       result[^1].shown[^1].add line & "\n"
     before = place
+
+type ByteField = object
+  offset, size: int
+  kind: string
+
+proc byteLayout(page, heading: string): Table[string, ByteField] =
+  var inside = false
+  var nextOffset = 0
+  for place, line in page.places:
+    if place == text and line.startsWith("## "):
+      inside = line == heading
+    elif inside and place == text and line.startsWith("| "):
+      let cells = line.split('|')
+      let offsetCell = cells[1].strip
+      if offsetCell.len > 0 and offsetCell.allCharsInSet(Digits):
+        let name = cells[4].strip.strip(chars = {'`'})
+        let offset = offsetCell.parseInt
+        let size = cells[2].strip.parseInt
+        doAssert offset == nextOffset,
+          name & " offset " & $offset & " leaves a gap or overlap at " & $nextOffset
+        doAssert name notin result, "duplicate byte layout field " & name
+        result[name] = ByteField(
+          offset: offset, size: size, kind: cells[3].strip.strip(chars = {'`'})
+        )
+        nextOffset += size
+
+proc checkField[T](
+    layout: Table[string, ByteField], name: string, data: openArray[byte], expected: T
+) =
+  let field = layout[name]
+  when T is string:
+    let kind = "ascii"
+    let size = expected.len
+  else:
+    let kind = $T
+    let size = sizeof(T)
+  doAssert field.size == size, name & " size " & $field.size & " should be " & $size
+  doAssert field.kind == kind, name & " type " & field.kind & " should be " & kind
+  doAssert field.offset + field.size <= data.len, name & " falls outside its record"
+  when T is string:
+    for i, c in expected:
+      doAssert data[field.offset + i] == byte(c), name & " bytes differ from parseVib"
+  else:
+    var bits = 0'u32
+    for i in 0 ..< field.size:
+      bits = bits or (uint32(data[field.offset + i]) shl (8 * i))
+    doAssert cast[T](bits) == expected,
+      name & " at offset " & $field.offset & " differs from parseVib"
+
+proc checkByteLayout(page: string) =
+  let header = byteLayout(page, "## Header")
+  let frame = byteLayout(page, "## Frame")
+  doAssert header.len == 17 and frame.len == 11,
+    "byte layout has an unexpected number of fields"
+
+  var synth = SynthVib(
+    start: VibTime(year: 2019, month: 12, day: 31, hour: 23, minute: 59, second: 58)
+  )
+  synth.header.sensitivity2 = 21.5
+  for channel in VibChannel:
+    synth.data[channel] = @[int16(-301 - ord(channel)), int16(601 + ord(channel))]
+  synth.cycle[vvDriveRatio] = @[1.25'f32, 2.5'f32]
+  synth.cycle[vvCycle2] = @[-3.75'f32, 4.5'f32]
+  let bytes = synthVib(synth)
+  let shot = parseVib(bytes)
+  let headerBytes = bytes[0 ..< VibHeaderBytes]
+  let magic =
+    $char(shot.header.raw[0]) & char(shot.header.raw[1]) & char(shot.header.raw[2])
+  header.checkField("magic", headerBytes, magic)
+  header.checkField(
+    "channelsPerFrame", headerBytes, uint8(shot.header.channelsPerFrame)
+  )
+  for name, value in fieldPairs(shot.header):
+    when value is float32:
+      header.checkField(name, headerBytes, value)
+  for name, value in fieldPairs(shot.start):
+    when name == "year":
+      header.checkField(name, headerBytes, uint16(value))
+    elif name != "nanosecond":
+      header.checkField(name, headerBytes, uint8(value))
+  for i in 0 ..< shot.frames:
+    let base = VibHeaderBytes + i * VibFrameBytes
+    for channel in VibChannel:
+      frame.checkField(
+        channel.symbolName,
+        bytes.toOpenArray(base, base + VibFrameBytes - 1),
+        shot.data[channel][i],
+      )
+    for channel in VibCycleValue:
+      frame.checkField(
+        channel.symbolName,
+        bytes.toOpenArray(base, base + VibFrameBytes - 1),
+        shot.cycle[channel][i],
+      )
 
 proc checkTool() =
   ## What `nim apidoc` makes of names that a module passes on, in a small project made here: `twin` is
@@ -347,6 +447,34 @@ proc checkOutput(output: string, examples: seq[(string, Example)]) =
       doAssert expected.comparable in printed.comparable,
         name & " does not print what its page shows:\n" & expected & "but:\n" & printed
 
+proc checkPython(root, scratch, inputs: string) =
+  let docs = root / "docs"
+  let readers = examples(docs / "format.md", python)
+  doAssert readers.len == 1, "format.md should have one Python reader"
+  let reader = readers[0]
+  doAssert reader.code.strip.splitLines.len <= 25, "Python reader exceeds 25 lines"
+  let expected = examples(docs / "guide" / "read-a-file.md")[0].shown[0].strip
+  doAssert reader.shown.len == 1 and reader.shown[0].strip == expected,
+    "format.md and the Nim reader should show the same output"
+
+  let pythonExe = findExe("python3")
+  if pythonExe.len == 0:
+    echo "SKIP format.md Python reader: python3 is unavailable"
+  else:
+    let script = scratch / "read_vib.py"
+    writeFile(script, reader.code)
+    let (output, code) =
+      execCmdEx(quoteShellCommand(@[pythonExe, script, inputs / Files[0]]))
+    doAssert code == 0 and output.replace("\r\n", "\n").strip == expected,
+      "format.md Python reader does not print what its page shows:\n" & output
+
+    let otherKind = scratch / "other.VIB"
+    writeFile(otherKind, synthVib(SynthVib(kindByte: 6)))
+    let (refusal, status) =
+      execCmdEx(quoteShellCommand(@[pythonExe, script, otherKind]))
+    doAssert status != 0 and refusal.strip == "expected a .vib signature file",
+      "format.md Python reader did not identify the other kind:\n" & refusal
+
 proc tryLink(source, link: string): bool =
   ## Some systems do not allow the test to make links.
   try:
@@ -498,6 +626,7 @@ proc runExamples(root: string, pages: seq[string]) =
   doAssert output.strip.endsWith(Ran), "an example ends the program early:\n" & output
   checkOutput(output, examples)
   checkDayFolder(root, scratch, inputs, paths)
+  checkPython(root, scratch, inputs)
 
 proc main*() =
   let root = currentSourcePath().parentDir.parentDir
@@ -541,6 +670,7 @@ proc main*() =
   doAssert "docs/index.md" in readme, "README.md does not lead to docs/index.md"
   doAssert examples(root / "README.md").len > 0, "README.md has no example"
 
+  checkByteLayout(root / "docs" / "format.md")
   checkTool()
   checkPaths(root)
   checkApi(root)
