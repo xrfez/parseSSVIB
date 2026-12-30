@@ -82,6 +82,7 @@ incomplete files.
 
 Save the example as `read_vib.py` and run `python3 read_vib.py 0001.VIB`. It prints
 the same three lines as the [Nim example](guide/read-a-file.md) for the same synthetic file.
+It reads complete files only: one without a frame, or cut short, ends it with Python's own error.
 
 ```python
 import struct
