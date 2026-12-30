@@ -20,7 +20,7 @@ quality: it hands your QC the samples and judges none.
   or not found: [The trigger](docs/guide/read-a-file.md#the-trigger).
 - **A damaged file is refused in words, with its name,** such as "0001.VIB: the file ends 1 bytes
   into a frame: a copy cut short": [What an error means](docs/limits.md#what-an-error-means).
-- **Measured:** 1700 to 2200 files a second decoded, 1500 to 1900 with the trigger fit, on
+- **Measured:** 1700 to 2200 files a second decoded, 1400 to 1900 with the trigger fit, on
   GitHub's Linux machines in December 2026, which differ from run to run. CI's job `linux` prints
   it on every push of code (`nim bench`). Those are synthetic files (12 s records, one in eight
   4 s), already in the system's cache. [Measure your own](docs/guide/many-files.md#how-fast-it-is).
@@ -90,8 +90,8 @@ trigger at frame 600.372810846889 +- 0.0017664805487348494
 0001.VIB.sgy
 ```
 
-A file whose reference holds no sweep prints `nan +- nan`: it has no trigger to find, and the
-SEG-Y file then starts at its first frame.
+A file whose reference holds no sweep prints `nan +- nan`: it has no trigger to find, and time zero
+in the SEG-Y file is then the first frame.
 
 For a whole day's folder, copy the program in
 [A whole day's folder](docs/guide/many-files.md#a-whole-days-folder): it never replaces a file,
