@@ -27,6 +27,8 @@ concurrency:
 # The compiler. It comes from nim-lang.org, and when that does not answer, or answers with another
 # file, from the Nim project's build archive on GitHub. contrib/devcontainer/Dockerfile holds the
 # same values, also those only one of the two uses: tests/tcontainer.nim compares them all.
+# weekly.yml and pages.yml hold those for Linux x64 too, and nothing compares them: change them
+# there as well.
 # For the next version:
 #   NIM_NIGHTLY: of github.com/nim-lang/nightlies/releases the one <date>-version-<x>-<y>-<commit>,
 #     where <commit> is the one the Nim tag v<version> names. nim-lang.org serves the very files of

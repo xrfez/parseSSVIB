@@ -1,0 +1,72 @@
+name: Pages
+
+# ci.yml leaves out a push that changes pages alone, but for README.md. The links and the examples
+# of the pages are tested here, and nothing else.
+on:
+  push:
+    branches: [ main, devel ]
+    paths: [ '**.md' ]
+  pull_request:
+    branches: [ main, devel ]
+    paths: [ '**.md' ]
+
+permissions:
+  contents: read
+
+# As in ci.yml: a newer push does not cancel the run still going.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+# The compiler, as in ci.yml, which says where the values come from.
+env:
+  NIM_VERSION: '2.4.4'
+  NIM_NIGHTLY: 2026-12-14-version-2-4-fb70e19b9ad56e973408e95ddbf90eced9c41ce9
+  NIM_SHA256_LINUX_X64: 8b6b8f7c633d2dd90051dbf22ab3b7cbac24a59d33dcf9a6426dceac2ac4ecd2
+
+jobs:
+  pages:
+    if: ${{ !github.event.repository.private }}   # free on public repositories only
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # `get` succeeds only with a whole file of the right checksum, so nothing else is unpacked: a
+      # failure at nim-lang.org goes on to GitHub, one there ends the job. A download slower than
+      # 100 kB/s for 30 s is given up, so three tries at a place that stalls take about two minutes.
+      # The archive also holds the atlas the next steps use, and nimble.
+      - name: Nim
+        run: |
+          a=linux_x64 f="$RUNNER_TEMP/nim.tar.xz"
+          get() {
+            for try in 1 2 3; do
+              if curl -fsSL --connect-timeout 20 --speed-limit 100000 --speed-time 30 --max-time 300 -o "$f" "$1"; then
+                echo "$NIM_SHA256_LINUX_X64  $f" | sha256sum --check --strict - && return 0
+                echo "::warning::wrong checksum: $1"
+                return 1
+              fi
+              sleep 5
+            done
+            return 1
+          }
+          get "https://nim-lang.org/download/nim-${NIM_VERSION}-${a}.tar.xz" ||
+            get "https://github.com/nim-lang/nightlies/releases/download/${NIM_NIGHTLY}/nim-${NIM_VERSION}-${a}.tar.xz"
+          mkdir -p "$RUNNER_TEMP/nim" && tar -xJf "$f" -C "$RUNNER_TEMP/nim" --no-same-owner --strip-components=1
+          echo "$RUNNER_TEMP/nim/bin" >> "$GITHUB_PATH"
+
+      # Safe here: a CI checkout has no local working copies under deps/.
+      - name: Fetch dependencies (Atlas)
+        shell: bash
+        # Three tries. A dependency folder an earlier try left is checked out again, not cloned.
+        run: |
+          for try in 1 2 3; do
+            atlas rep atlas.lock && exit 0
+            echo "atlas rep failed (try $try of 3)"
+            if [ "$try" != 3 ]; then echo "trying again in 60 s"; sleep 60; fi
+          done
+          exit 1
+
+      - name: Run the page test
+        run: nim c -r --hints:off --warnings:off tests/tester.nim tpages --once

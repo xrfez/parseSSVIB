@@ -1,0 +1,177 @@
+name: Weekly
+
+# The slow checks: every test under AddressSanitizer, and 55 minutes of fuzzing. GitHub runs a
+# schedule from the default branch, `main`, with that branch's copy of this file; the jobs check
+# out `devel`, where the work is.
+on:
+  schedule:
+    - cron: '17 23 * * 0'   # Sunday 23:17 UTC; GitHub is busiest on the hour
+  workflow_dispatch:     # the "Run workflow" button
+
+permissions:
+  contents: read
+
+# One weekly run at a time: a second one waits.
+concurrency:
+  group: weekly
+  cancel-in-progress: false
+
+# The compiler, as in ci.yml, which says where the values come from.
+env:
+  NIM_VERSION: '2.4.4'
+  NIM_NIGHTLY: 2026-12-14-version-2-4-fb70e19b9ad56e973408e95ddbf90eced9c41ce9
+  NIM_SHA256_LINUX_X64: 8b6b8f7c633d2dd90051dbf22ab3b7cbac24a59d33dcf9a6426dceac2ac4ecd2
+
+jobs:
+  asan:
+    # If a scheduled run's event lacks the repository, !private would be true and a private repository would be billed; this form is false then.
+    if: ${{ github.event.repository.visibility == 'public' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: devel
+
+      # `get` succeeds only with a whole file of the right checksum, so nothing else is unpacked: a
+      # failure at nim-lang.org goes on to GitHub, one there ends the job. A download slower than
+      # 100 kB/s for 30 s is given up, so three tries at a place that stalls take about two minutes.
+      # The archive also holds the atlas the next steps use, and nimble.
+      - name: Nim
+        run: |
+          a=linux_x64 f="$RUNNER_TEMP/nim.tar.xz"
+          get() {
+            for try in 1 2 3; do
+              if curl -fsSL --connect-timeout 20 --speed-limit 100000 --speed-time 30 --max-time 300 -o "$f" "$1"; then
+                echo "$NIM_SHA256_LINUX_X64  $f" | sha256sum --check --strict - && return 0
+                echo "::warning::wrong checksum: $1"
+                return 1
+              fi
+              sleep 5
+            done
+            return 1
+          }
+          get "https://nim-lang.org/download/nim-${NIM_VERSION}-${a}.tar.xz" ||
+            get "https://github.com/nim-lang/nightlies/releases/download/${NIM_NIGHTLY}/nim-${NIM_VERSION}-${a}.tar.xz"
+          mkdir -p "$RUNNER_TEMP/nim" && tar -xJf "$f" -C "$RUNNER_TEMP/nim" --no-same-owner --strip-components=1
+          echo "$RUNNER_TEMP/nim/bin" >> "$GITHUB_PATH"
+
+      # Safe here: a CI checkout has no local working copies under deps/.
+      - name: Fetch dependencies (Atlas)
+        shell: bash
+        # Three tries. A dependency folder an earlier try left is checked out again, not cloned.
+        run: |
+          for try in 1 2 3; do
+            atlas rep atlas.lock && exit 0
+            echo "atlas rep failed (try $try of 3)"
+            if [ "$try" != 3 ]; then echo "trying again in 60 s"; sleep 60; fi
+          done
+          exit 1
+
+      - name: Install nph, the formatter tests/tformat.nim checks with
+        run: |
+          # A short outage of the server passes; after about five minutes no new try starts.
+          curl -fsSL --retry 10 --retry-delay 30 --retry-max-time 300 --retry-all-errors \
+            -o "$RUNNER_TEMP/nph.tar.gz" https://github.com/arnetheduck/nph/releases/download/v0.7.0/nph-linux_x64.tar.gz
+          echo "1a01337e704e18471cf5d584547ff82ce92cb54df1e44b25c5027c73cc67479f  $RUNNER_TEMP/nph.tar.gz" | sha256sum --check --strict -
+          mkdir -p "$HOME/.local/bin" && tar -xzf "$RUNNER_TEMP/nph.tar.gz" -C "$HOME/.local/bin" nph
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm   # llvm-symbolizer: names and lines in a report
+
+      # Every test is named, as `nim asan` takes options only after a name. With --once a file that
+      # fails and then passes counts as a failure, as in ci.yml.
+      - name: Run the tests under AddressSanitizer
+        run: |
+          names=$(basename -s .nim tests/t*.nim | grep -vx tester)
+          nim asan $names --once
+
+  fuzz:
+    # If a scheduled run's event lacks the repository, !private would be true and a private repository would be billed; this form is false then.
+    if: ${{ github.event.repository.visibility == 'public' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: devel
+
+      # As in the job `asan`.
+      - name: Nim
+        run: |
+          a=linux_x64 f="$RUNNER_TEMP/nim.tar.xz"
+          get() {
+            for try in 1 2 3; do
+              if curl -fsSL --connect-timeout 20 --speed-limit 100000 --speed-time 30 --max-time 300 -o "$f" "$1"; then
+                echo "$NIM_SHA256_LINUX_X64  $f" | sha256sum --check --strict - && return 0
+                echo "::warning::wrong checksum: $1"
+                return 1
+              fi
+              sleep 5
+            done
+            return 1
+          }
+          get "https://nim-lang.org/download/nim-${NIM_VERSION}-${a}.tar.xz" ||
+            get "https://github.com/nim-lang/nightlies/releases/download/${NIM_NIGHTLY}/nim-${NIM_VERSION}-${a}.tar.xz"
+          mkdir -p "$RUNNER_TEMP/nim" && tar -xJf "$f" -C "$RUNNER_TEMP/nim" --no-same-owner --strip-components=1
+          echo "$RUNNER_TEMP/nim/bin" >> "$GITHUB_PATH"
+
+      # Safe here: a CI checkout has no local working copies under deps/.
+      - name: Fetch dependencies (Atlas)
+        shell: bash
+        # Three tries. A dependency folder an earlier try left is checked out again, not cloned.
+        run: |
+          for try in 1 2 3; do
+            atlas rep atlas.lock && exit 0
+            echo "atlas rep failed (try $try of 3)"
+            if [ "$try" != 3 ]; then echo "trying again in 60 s"; sleep 60; fi
+          done
+          exit 1
+
+      - name: Install clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm   # llvm-symbolizer: names and lines in a report
+
+      - name: Build the fuzz target, as its header says
+        run: |
+          # Without -d:noSignalHandler Nim takes a SIGSEGV (exit 139) and libFuzzer writes no crash-*.
+          nim c --cc:clang --panics:on -d:release -d:useMalloc -d:noSignalHandler -g --noMain:on \
+            --passC:"-fsanitize=fuzzer,address" --passL:"-fsanitize=fuzzer,address" \
+            -o:"$RUNNER_TEMP/fuzzparse" tests/fuzz/fuzzparse.nim
+
+      # The files that tests/fuzz/fuzzparse.nim replays when it is given none.
+      - name: Write the first inputs
+        run: |
+          mkdir "$RUNNER_TEMP/corpus" "$RUNNER_TEMP/found"
+          cat > "$RUNNER_TEMP/seeds.nim" <<'EOF'
+          import std/[cmdline, os]
+          import vibsynth
+
+          let corpus = paramStr(1)
+          for after in [1, 40, 2000]:
+            writeFile(corpus / $after, synthVib(SynthVib(afterTrigger: after, preTrigger: 10.5)))
+          writeFile(corpus / "tail", synthVib(SynthVib(afterTrigger: 200, tailBytes: 5)))
+          writeFile(corpus / "other-kind", synthOtherKind(20))
+          EOF
+          nim c -r --hints:off --path:src --path:tests "$RUNNER_TEMP/seeds.nim" "$RUNNER_TEMP/corpus"
+
+      # A crash, a leak or an input that takes longer than 25 s ends the run with an error. The
+      # largest input takes well under a second.
+      - name: Fuzz for 55 minutes
+        run: |
+          "$RUNNER_TEMP/fuzzparse" -max_len=131072 -max_total_time=3300 -timeout=25 \
+            -print_final_stats=1 -artifact_prefix="$RUNNER_TEMP/found/" "$RUNNER_TEMP/corpus"
+
+      # Grown from the synthetic files above, so it holds no private data.
+      - name: Keep the input that failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-input
+          path: ${{ runner.temp }}/found/

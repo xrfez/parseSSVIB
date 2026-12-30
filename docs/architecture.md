@@ -91,6 +91,8 @@ The guards:
 
 `tests/fuzz/fuzzparse.nim` is a libFuzzer target for `parseVib`; its header says how to build it.
 `tests/tfuzzreplay.nim` runs it without libFuzzer.
+`.github/workflows/weekly.yml` runs it for 55 minutes every Sunday night, and all tests under
+AddressSanitizer. A push that changes pages alone runs `tpages.nim`, by `pages.yml` beside it.
 
 `tests/interop/`, which only CI's job `interop` runs, opens written SEG-Y with segyio and ObsPy.
 CI's `install` job runs the README's install commands and example from an empty folder on Linux and Windows.
