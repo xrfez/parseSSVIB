@@ -174,7 +174,7 @@ proc readVib(path: string; allowIncomplete = false;
              sampleIntervalUs = DefaultIntervalUs; findTrigger = true): VibShot
 ```
 
-Reads and decodes the file at `path`; `nameNumber` is set from the name, the interval is 500 us by default. Raises `VibFormatError`, `VibIncompleteError` and `VibError` as `parseVib` does, `VibFormatError` also for a file larger than `MaxVibBytes`, and `IOError` for one that cannot be read. Every message but the `VibError`'s names `path`: those of `VibFormatError` and `VibIncompleteError` begin with it.
+Reads and decodes the file at `path`; `nameNumber` is set from the name, the interval is 500 us by default. Raises `VibFormatError`, `VibIncompleteError` and `VibError` as `parseVib` does, `VibFormatError` also for a file larger than `MaxVibBytes`, and `IOError` for one that cannot be read. The messages of `VibFormatError` and `VibIncompleteError` begin with `path`, that of `IOError` names it; a plain `VibError`, for the interval, names no file.
 
 ## parseSSVIB/sweep
 
