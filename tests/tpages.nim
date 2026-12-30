@@ -43,12 +43,16 @@
 ## Also with the argument, extension, empty tree or link checks removed, a path printed twice,
 ## a read error left uncaught or the input path used without `expandFilename`. A failed move
 ## prints an extra line with the full OSError message or the Windows line ending left on it.
+## Each folder link survives its check if its own deferred cleanup is removed.
 
 import std/[os, osproc, sequtils, sets, strutils, tables]
 from std/unicode import Rune, `$`, `==`, isAlpha, runes, size, toLower
 import ../tools/apidoc
 import parseSSVIB/types
 import ./vibsynth
+
+when defined(windows):
+  from std/winlean import removeDirectoryW
 
 const ReadmeLines = 150
 
@@ -351,6 +355,14 @@ proc tryLink(source, link: string): bool =
   except OSError:
     result = false
 
+proc removeFolderLink(path: string) =
+  when defined(windows):
+    # Recursive scratch cleanup uses removeFile on symlinks, which fails for folder links.
+    if removeDirectoryW(newWideCString(path)) == 0:
+      raiseOSError(osLastError(), path)
+  else:
+    removeFile(path)
+
 proc compileDayFolder(scratch, code: string, paths: seq[string]): string =
   ## This example takes folders as arguments and calls quit, so it needs its own executable.
   let source = scratch / "dayfolder.nim"
@@ -433,19 +445,27 @@ proc checkDayFolder(root, scratch, inputs: string, paths: seq[string]) =
   doAssert not dirExists(scratch / "unused")
 
   let links = scratch / "links"
+  let folderLink = links / "folder"
   createDir(links)
-  if tryLink(good / Files[0], links / "file.vib") and tryLink(good, links / "folder"):
+  if tryLink(good / Files[0], links / "file.vib") and tryLink(good, folderLink):
+    defer:
+      removeFolderLink(folderLink)
     let linked = run(1, "links", "out")
     doAssert "links/folder: a link to a folder is not followed" in linked
     doAssert linked.endsWith("1 written, 1 refused\n")
     doAssert readFile(scratch / "out/file.vib.sgy") ==
       readFile(output / layout / "0001.VIB.sgy")
+  doAssert not symlinkExists(folderLink), "folder link survived the links check"
   when defined(linux):
+    let parentLink = scratch / "link"
     createDir(good / "child")
-    if tryLink(good / "child", scratch / "link"):
+    if tryLink(good / "child", parentLink):
+      defer:
+        removeFolderLink(parentLink)
       let parent = run(0, "link/..", "parent")
       doAssert parent.endsWith("2 written, 0 refused\n")
       doAssert fileExists(scratch / "parent/0001.VIB.sgy")
+    doAssert not symlinkExists(parentLink), "folder link survived the parent check"
 
 proc runExamples(root: string, pages: seq[string]) =
   ## Compile the ordinary examples together, and the folder converter separately.
