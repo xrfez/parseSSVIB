@@ -79,10 +79,22 @@ proc builtTester(): string =
     if error.len > 0 and not fileExists(result):
       quit error # the compiler has said what is wrong
 
+proc waitUntilFree(exe: string) =
+  ## Linux starts no program that somebody still has open for writing: "Text file busy", 126 from
+  ## the shell. Seen once, on a CI machine, right after a build; who held it is not known. Asked
+  ## before the run, so that no test runs twice; after about ten seconds the run says it itself.
+  when not defined(windows):
+    # The shell waits: nim runs `gorgeEx` of a constant command, a `sleep`, only once.
+    discard gorgeEx(
+      "i=0; while [ $i -lt 50 ]; do " & exe & " --check-args >/dev/null 2>&1; " &
+        "[ $? -eq 126 ] || exit 0; sleep 0.2; i=$((i+1)); done"
+    )
+
 proc runTests(args: string) =
   ## Builds and runs tests/tester.nim with `args`. Exits as the tester does: 1 when a file
   ## failed, 2 when the arguments are wrong.
   let exe = quoteShell(builtTester())
+  waitUntilFree exe
   try:
     exec exe & args
   except OSError:
