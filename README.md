@@ -20,13 +20,14 @@ quality: it hands your QC the samples and judges none.
   or not found: [The trigger](docs/guide/read-a-file.md#the-trigger).
 - **A damaged file is refused in words, with its name,** such as "0001.VIB: the file ends 1 bytes
   into a frame: a copy cut short": [What an error means](docs/limits.md#what-an-error-means).
-- **Measured:** 2143 files a second decoded, 1848 with the trigger fit: `nim bench` on GitHub's
-  Linux runner, 2026-12-25. Those are synthetic files (12 s records, one in eight 4 s), already in
-  the system's cache. [Measure your own](docs/guide/many-files.md#how-fast-it-is).
+- **Measured:** 1700 to 2200 files a second decoded, 1500 to 1900 with the trigger fit, on
+  GitHub's Linux machines in December 2026, which differ from run to run. CI's job `linux` prints
+  it on every push of code (`nim bench`). Those are synthetic files (12 s records, one in eight
+  4 s), already in the system's cache. [Measure your own](docs/guide/many-files.md#how-fast-it-is).
 - **Decoding needs the standard library alone.** `import parseSSVIB/decode` builds without
   parseSEG, which only the writers use:
-  [Layers and import rules](docs/architecture.md#layers-and-import-rules). The byte layout is
-  public.
+  [Layers and import rules](docs/architecture.md#layers-and-import-rules).
+  [The byte layout is public](docs/format.md).
 
 ## What you must supply
 
@@ -55,8 +56,8 @@ atlas use https://github.com/xrfez/parseSSVIB
 ```
 
 Atlas puts twelve packages into `deps/`: parseSSVIB, parseSEG and what that needs. Their paths go
-into `nim.cfg`. Save the example below as `vib.nim` in that folder and run
-`nim c -r vib.nim path/to/0001.VIB`.
+into `nim.cfg`. Save the example below as `vib.nim` in that folder, copy a file there as
+`0001.VIB`, and run `nim c -r vib.nim 0001.VIB`.
 
 Nimble does not work: it leaves out a data file that parseSEG (up to 0.33.0) needs to compile.
 
@@ -88,6 +89,9 @@ Run with a synthetic file, it prints:
 trigger at frame 600.372810846889 +- 0.0017664805487348494
 0001.VIB.sgy
 ```
+
+A file whose reference holds no sweep prints `nan +- nan`: it has no trigger to find, and the
+SEG-Y file then starts at its first frame.
 
 For a whole day's folder, copy the program in
 [A whole day's folder](docs/guide/many-files.md#a-whole-days-folder): it never replaces a file,
