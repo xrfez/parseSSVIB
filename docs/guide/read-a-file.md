@@ -11,10 +11,8 @@ for path in commandLineParams():
     echo shot.len, " frames, one every ", shot.sampleIntervalUs, " us"
     let reference = shot.samples(vcReference) # seq[float32], one value a frame
     echo "largest reference value: ", max(reference), " counts"
-  except VibFormatError as e:
-    echo e.msg # the path, then why: not a .vib signature record, or damaged
-  except IOError as e:
-    echo e.msg # the file cannot be read
+  except VibError, IOError:
+    echo getCurrentExceptionMsg()
 ```
 
 For a synthetic file it prints:

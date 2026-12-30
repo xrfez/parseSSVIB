@@ -7,7 +7,8 @@
 ## with `traceplan` exported whole it names `TraceKind`; with
 ## `segyGroundForceCode` no longer exported, `namesPublic` names it. With `shotblock`
 ## exported whole, `helpersHidden` names `checkBlockFields`; with `VibShotMagic` left out
-## of the list, `namesPublic` names it.
+## of the list, `namesPublic` names it. With the diagnostics type still private,
+## `namesPublic` cannot find `VibDiagnosticsError`.
 
 import parseSSVIB
 from parseSSVIB/toseg as direct import nil
@@ -27,6 +28,7 @@ template hidden(name: untyped) =
 
 proc main*() =
   block namesPublic:
+    eachWay(VibDiagnosticsError, public)
     eachWay(VibShotCardText, public)
     eachWay(VibShotBlockBytes, public)
     eachWay(VibShotMagic, public)
@@ -48,6 +50,14 @@ proc main*() =
     eachWay(writeSegd, public)
     eachWay(writeSegyTo, public)
     eachWay(writeSegdTo, public)
+
+  block errorTypes:
+    static:
+      doAssert VibError is ValueError
+      doAssert VibFormatError is VibError
+      doAssert VibIncompleteError is VibFormatError
+      doAssert VibWriteError is VibError
+      doAssert VibDiagnosticsError is IOError
 
   block enumValuesPublic:
     eachWay(vuCounts, public)

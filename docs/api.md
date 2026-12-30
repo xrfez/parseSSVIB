@@ -52,7 +52,7 @@ ISO 8601 with microseconds, `2001-02-03T04:05:06.789000Z`.
 func vibFileStem(s: VibShot; serial: int64): string
 ```
 
-A file name (without extension) for output made from `s`: the controller's serial, zero-padded to four digits (a serial above 9999 gives a wider stem), the time and `_vib`. The serial is not in the file: the caller says it (see `serialFromPath`, or the `.dat` file of the sweep). With the trigger time known (`setTrigger`) the stem has it to the nanosecond, as the `.dat` file's name has it, plus `_vib`, so the two sort together and never collide: `0042_20010203T040506.789000000Z_vib`. Without it, the second the recording began: `0042_20010203T040506Z_vib`. Holds no character Windows forbids. Raises `ValueError` for a negative serial.
+A file name (without extension) for output made from `s`: the controller's serial, zero-padded to four digits (a serial above 9999 gives a wider stem), the time and `_vib`. The serial is not in the file: the caller says it (see `serialFromPath`, or the `.dat` file of the sweep). With the trigger time known (`setTrigger`) the stem has it to the nanosecond, as the `.dat` file's name has it, plus `_vib`, so the two sort together and never collide: `0042_20010203T040506.789000000Z_vib`. Without it, the second the recording began: `0042_20010203T040506Z_vib`. Holds no character Windows forbids. Raises `VibError` for a negative serial.
 
 ### `serialFromPath`
 
@@ -108,7 +108,7 @@ The POSIX seconds the trigger lies in, for pairing the file with the `.dat` of i
 proc setTrigger(s: var VibShot; t: VibTime; frame = NaN)
 ```
 
-Records the trigger time from elsewhere (the `.dat` file of the sweep): `t`, UTC. `frame` is the trigger as a fractional frame and replaces the estimate (source `tsGiven`, no uncertainty); NaN keeps the estimate. Raises `ValueError` for a time that is not a valid date, or a frame beyond the shot's frames or below 0.
+Records the trigger time from elsewhere (the `.dat` file of the sweep): `t`, UTC. `frame` is the trigger as a fractional frame and replaces the estimate (source `tsGiven`, no uncertainty); NaN keeps the estimate. Raises `VibError` for a time that is not a valid date, or a frame beyond the shot's frames or below 0.
 
 ### `parseVibInfo`
 
@@ -117,7 +117,7 @@ proc parseVibInfo(head: openArray[byte]; fileSize: int64;
                   sampleIntervalUs = DefaultIntervalUs): VibInfo
 ```
 
-Everything about a file but its samples, from `head` (its first `min(fileSize, 47)` bytes at least) and the file's size. A file that ends inside a frame is not refused: `complete` is false with the reason in words. Raises `VibFormatError` for bytes that are not a signature record or a size above `MaxVibBytes`, its child `VibIncompleteError` for a header cut short or a file without a frame, and `ValueError` for a `head` too short or an interval (500 us by default) that is not positive and finite.
+Everything about a file but its samples, from `head` (its first `min(fileSize, 47)` bytes at least) and the file's size. A file that ends inside a frame is not refused: `complete` is false with the reason in words. Raises `VibFormatError` for bytes that are not a signature record or a size above `MaxVibBytes`, its child `VibIncompleteError` for a header cut short or a file without a frame, and `VibError` for a `head` too short or an interval (500 us by default) that is not positive and finite.
 
 ### `parseVibInfo`
 
@@ -125,7 +125,7 @@ Everything about a file but its samples, from `head` (its first `min(fileSize, 4
 proc parseVibInfo(data: openArray[byte]; sampleIntervalUs = DefaultIntervalUs): VibInfo
 ```
 
-`parseVibInfo` of a whole file held in memory (500 us by default). Raises `VibFormatError` for bytes that are not a signature record, `VibIncompleteError` for a header cut short or no frame, `ValueError` for an interval not positive and finite.
+`parseVibInfo` of a whole file held in memory (500 us by default). Raises `VibFormatError` for bytes that are not a signature record, `VibIncompleteError` for a header cut short or no frame, `VibError` for an interval not positive and finite.
 
 ### `readVibInfo`
 
@@ -133,7 +133,7 @@ proc parseVibInfo(data: openArray[byte]; sampleIntervalUs = DefaultIntervalUs): 
 proc readVibInfo(path: string; sampleIntervalUs = DefaultIntervalUs): VibInfo
 ```
 
-The `VibInfo` of the file at `path`, reading its first 47 bytes and nothing else (see `parseVibInfo`); `nameNumber` is set from the name. Raises `VibFormatError` for a file that is not a signature record or is larger than `MaxVibBytes`, `VibIncompleteError` for a header cut short or no frame (the message of both begins with `path`), `IOError` with the path for a file that cannot be read, and `ValueError` for an interval (500 us by default) that is not positive and finite.
+The `VibInfo` of the file at `path`, reading its first 47 bytes and nothing else (see `parseVibInfo`); `nameNumber` is set from the name. Raises `VibFormatError` for a file that is not a signature record or is larger than `MaxVibBytes`, `VibIncompleteError` for a header cut short or no frame (the message of both begins with `path`), `IOError` with the path for a file that cannot be read, and `VibError` for an interval (500 us by default) that is not positive and finite.
 
 ### `decodeInto`
 
@@ -144,7 +144,7 @@ proc decodeInto(s: var VibShot; data: openArray[byte]; allowIncomplete = false;
 
 Decodes the bytes of a `.vib` file into `s`, which a caller keeps between files: its sample arrays are reused, so after the first few files nothing is allocated (the sweep fit allocates nothing either). `s` holds nothing useful after an exception.
 
-Raises `VibFormatError` for bytes that are not a signature record (the message says what: empty, not `VIB`, another kind, a start time that is no date, larger than `MaxVibBytes`) and `VibIncompleteError` for a header cut short, a file without a frame, or a file that ends inside a frame, unless `allowIncomplete` is set: then such a file gives the whole frames (`complete = false`, `incompleteWhy` in words). `ValueError` for an interval (500 us by default) that is not positive and finite. No input makes it raise a `Defect` or allocate more than a small multiple of `data.len`.
+Raises `VibFormatError` for bytes that are not a signature record (the message says what: empty, not `VIB`, another kind, a start time that is no date, larger than `MaxVibBytes`) and `VibIncompleteError` for a header cut short, a file without a frame, or a file that ends inside a frame, unless `allowIncomplete` is set: then such a file gives the whole frames (`complete = false`, `incompleteWhy` in words). `VibError` for an interval (500 us by default) that is not positive and finite. No input makes it raise a `Defect` or allocate more than a small multiple of `data.len`.
 
 With `findTrigger` the sweep is fitted to the reference: a valid fit sets `triggerFrame` (with `triggerSigmaFrames`) and `triggerSource = tsEstimated`; `sweep` holds the fit either way. `endsInSweep` is always set.
 
@@ -155,7 +155,7 @@ proc parseVib(data: openArray[byte]; allowIncomplete = false;
               sampleIntervalUs = DefaultIntervalUs; findTrigger = true): VibShot
 ```
 
-Decodes the bytes of a `.vib` file; see `decodeInto`. The file does not state the interval of its frames: 500 us by default, as in every file seen. Raises `VibFormatError` for bytes that are not a signature record, `VibIncompleteError` for a file cut short (with `allowIncomplete` only when it has no whole frame), and `ValueError` for an interval that is not positive and finite.
+Decodes the bytes of a `.vib` file; see `decodeInto`. The file does not state the interval of its frames: 500 us by default, as in every file seen. Raises `VibFormatError` for bytes that are not a signature record, `VibIncompleteError` for a file cut short (with `allowIncomplete` only when it has no whole frame), and `VibError` for an interval that is not positive and finite.
 
 ### `readVibInto`
 
@@ -165,7 +165,7 @@ proc readVibInto(path: string; s: var VibShot; buffer: var seq[byte];
                  findTrigger = true)
 ```
 
-Reads the file at `path` into `buffer` (which the caller keeps for the next file) and decodes it into `s`; see `decodeInto`. Sets `nameNumber` from the name. Raises `VibFormatError` for a file that is not a signature record, or larger than `MaxVibBytes` (before it is read), `VibIncompleteError` for one cut short (with `allowIncomplete` only when it has no whole frame), the message of both beginning with `path`; `IOError` with the path for one that cannot be read, `ValueError` for an interval (500 us by default) not positive and finite.
+Reads the file at `path` into `buffer` (which the caller keeps for the next file) and decodes it into `s`; see `decodeInto`. Sets `nameNumber` from the name. Raises `VibFormatError` for a file that is not a signature record, or larger than `MaxVibBytes` (before it is read), `VibIncompleteError` for one cut short (with `allowIncomplete` only when it has no whole frame), the message of both beginning with `path`; `IOError` with the path for one that cannot be read, `VibError` for an interval (500 us by default) not positive and finite.
 
 ### `readVib`
 
@@ -174,7 +174,7 @@ proc readVib(path: string; allowIncomplete = false;
              sampleIntervalUs = DefaultIntervalUs; findTrigger = true): VibShot
 ```
 
-Reads and decodes the file at `path`; `nameNumber` is set from the name, the interval is 500 us by default. Raises `VibFormatError`, `VibIncompleteError` and `ValueError` as `parseVib` does, `VibFormatError` also for a file larger than `MaxVibBytes`, and `IOError` for one that cannot be read. Every message but the `ValueError`'s names `path`: those of `VibFormatError` and `VibIncompleteError` begin with it.
+Reads and decodes the file at `path`; `nameNumber` is set from the name, the interval is 500 us by default. Raises `VibFormatError`, `VibIncompleteError` and `VibError` as `parseVib` does, `VibFormatError` also for a file larger than `MaxVibBytes`, and `IOError` for one that cannot be read. Every message but the `VibError`'s names `path`: those of `VibFormatError` and `VibIncompleteError` begin with it.
 
 ## parseSSVIB/sweep
 
@@ -256,6 +256,14 @@ VibShotCardText = "PARSESSVIB SHOT STANZAS VERSION 1 (MAP PARSESSVIB-SEGY-1)"
 
 Card 37 of a SEG-Y file written with `vendorLayout`: what the vendor map `parseSSVIB-segy-1` recognises the file by.
 
+### `VibDiagnosticsError`
+
+```nim fragment
+VibDiagnosticsError = object of IOError
+```
+
+parseSEG reported diagnostics after finishing the file. Keep the file and review the diagnostics in the message.
+
 ### `shotBlock`
 
 ```nim fragment
@@ -312,7 +320,7 @@ proc writeSegy(s: VibShot; path: string; opts = SegyOutputOptions();
                vib = VibWriteOptions())
 ```
 
-Writes `s` as a SEG-Y file at `path`, replacing a file there: one record and the traces `vib` chooses (docs/guide/write-segy-segd.md). When `opts.text` is empty the textual header names the file, the time axis, the traces and the units. Raises `VibWriteError` for a shot or an option that cannot be written (docs/limits.md; an `externalConverter` shot needs a Rev 1 `opts.revision`), and `IOError` when the file cannot be written, or with the writer's diagnostics when it reports any. Can be called from a `{.thread.}` proc as it is. Threads may share the shot if none changes it.
+Writes `s` as a SEG-Y file at `path`, replacing a file there: one record and the traces `vib` chooses (docs/guide/write-segy-segd.md). When `opts.text` is empty the textual header names the file, the time axis, the traces and the units. Raises `VibWriteError` for a shot or an option that cannot be written (docs/limits.md; an `externalConverter` shot needs a Rev 1 `opts.revision`), and `IOError` when the file cannot be written. Raises `VibDiagnosticsError` if the finished file has writer diagnostics. Can be called from a `{.thread.}` proc as it is. Threads may share the shot if none changes it.
 
 ### `writeSegd`
 
@@ -320,7 +328,7 @@ Writes `s` as a SEG-Y file at `path`, replacing a file there: one record and the
 proc writeSegd(s: VibShot; path: string; vib = VibWriteOptions())
 ```
 
-Writes `s` as a SEG-D Rev 3 file at `path`, replacing a file there: one record, a channel set per channel type, 32-bit float samples. The recording time is the time of t = 0 when the trigger time is known and the shot has a trigger frame, else the second the recording began. No free text: only the shot block (`vendorLayout`) flags an incomplete recording. Raises `VibWriteError` for a shot or an option that cannot be written (docs/limits.md), and `IOError` when the file cannot be written, or with the writer's diagnostics when it reports any. Can be called from a `{.thread.}` proc as it is. Threads may share the shot if none changes it.
+Writes `s` as a SEG-D Rev 3 file at `path`, replacing a file there: one record, a channel set per channel type, 32-bit float samples. The recording time is the time of t = 0 when the trigger time is known and the shot has a trigger frame, else the second the recording began. No free text: only the shot block (`vendorLayout`) flags an incomplete recording. Raises `VibWriteError` for a shot or an option that cannot be written (docs/limits.md), and `IOError` when the file cannot be written. Raises `VibDiagnosticsError` if the finished file has writer diagnostics. Can be called from a `{.thread.}` proc as it is. Threads may share the shot if none changes it.
 
 ### `writeSegyTo`
 
@@ -330,7 +338,7 @@ proc writeSegyTo(s: VibShot; folder: string; serial: int64;
                  overwrite = false): string
 ```
 
-`writeSegy` into `folder` (made when missing) under the name `vibFileStem(s, serial)` and `.sgy`; returns the path. The serial is the controller's: the file does not hold it, so the caller says it (and it goes into the text header). An existing file raises `VibWriteError` unless `overwrite`: an empty file claims the name in one step and stands there while the shot is written, so two writers after the same name cannot both succeed. Raises `VibWriteError` also for a negative serial and for what `writeSegy` refuses, and `IOError` when the folder or the file cannot be written.
+`writeSegy` into `folder` (made when missing) under the name `vibFileStem(s, serial)` and `.sgy`; returns the path. The serial is the controller's: the file does not hold it, so the caller says it (and it goes into the text header). An existing file raises `VibWriteError` unless `overwrite`: an empty file claims the name in one step and stands there while the shot is written, so two writers after the same name cannot both succeed. Raises `VibWriteError` also for a negative serial and for what `writeSegy` refuses, and `IOError` when the folder or the file cannot be written. Raises `VibDiagnosticsError` if the finished file has writer diagnostics.
 
 ### `writeSegdTo`
 
@@ -339,7 +347,7 @@ proc writeSegdTo(s: VibShot; folder: string; serial: int64;
                  vib = VibWriteOptions(); overwrite = false): string
 ```
 
-`writeSegyTo`'s SEG-D twin: `writeSegd` into `folder` under `vibFileStem(s, serial)` and `.sgd`; returns the path. Raises `VibWriteError` for a file that exists (unless `overwrite`), a negative serial and what `writeSegd` refuses, and `IOError` when the folder or the file cannot be written.
+`writeSegyTo`'s SEG-D twin: `writeSegd` into `folder` under `vibFileStem(s, serial)` and `.sgd`; returns the path. Raises `VibWriteError` for a file that exists (unless `overwrite`), a negative serial and what `writeSegd` refuses, and `IOError` when the folder or the file cannot be written. Raises `VibDiagnosticsError` if the finished file has writer diagnostics.
 
 ### `VibUnits`
 
@@ -507,10 +515,18 @@ VibKind = enum
 
 What the first four bytes say a file is (`vibKind`).
 
+### `VibError`
+
+```nim fragment
+VibError {.acyclic.} = object of ValueError
+```
+
+A refusal of this library, in plain words.
+
 ### `VibFormatError`
 
 ```nim fragment
-VibFormatError {.acyclic.} = object of CatchableError
+VibFormatError {.acyclic.} = object of VibError
   offset*: int64 = -1        ## byte offset of the problem in the file; -1 if none
 ```
 
@@ -527,7 +543,7 @@ A partial last frame (a copy cut short), a header cut short, or no frame at all.
 ### `VibWriteError`
 
 ```nim fragment
-VibWriteError {.acyclic.} = object of CatchableError
+VibWriteError {.acyclic.} = object of VibError
 ```
 
 A shot or an option that the SEG-Y or SEG-D writer cannot take.
@@ -632,7 +648,7 @@ VibScale = object
   drivePerCount*: float64 = NaN ## the drive output, per count (its unit is unknown)
 ```
 
-The per-count constants of the external converter. There are no built-in values: the caller says them. NaN means not given; a value that needs it raises `ValueError`, a writer `VibWriteError`.
+The per-count constants of the external converter. There are no built-in values: the caller says them. NaN means not given; a value that needs it raises `VibError`, and a writer raises `VibWriteError`.
 
 ### `VibHeaderBytes`
 
@@ -674,7 +690,7 @@ larger files are refused before reading
 func scaleOf(s: VibInfo; c: VibChannel; k: VibScale; force = true): float64
 ```
 
-The factor that turns the counts of `c` into physical values, from the header of `s` and the constants `k`: docs/guide/read-a-file.md has the table of the units and the constant each channel needs. `force` chooses pounds-force over g for the accelerations. Raises `ValueError` when a header value or a constant it needs is not finite and above 0.
+The factor that turns the counts of `c` into physical values, from the header of `s` and the constants `k`: docs/guide/read-a-file.md has the table of the units and the constant each channel needs. `force` chooses pounds-force over g for the accelerations. Raises `VibError` when a header value or a constant it needs is not finite and above 0.
 
 ### `physical`
 
@@ -682,7 +698,7 @@ The factor that turns the counts of `c` into physical values, from the header of
 func physical(s: VibShot; c: VibChannel; k: VibScale; force = true): seq[float32]
 ```
 
-Channel `c` in physical values: `float32(scaleOf(...) * count)`, the sign as recorded. Raises `ValueError` as `scaleOf` does.
+Channel `c` in physical values: `float32(scaleOf(...) * count)`, the sign as recorded. Raises `VibError` as `scaleOf` does.
 
 ### `groundForce`
 
@@ -690,4 +706,4 @@ Channel `c` in physical values: `float32(scaleOf(...) * count)`, the sign as rec
 func groundForce(s: VibShot; which = vsB; k = VibScale()): seq[float32]
 ```
 
-The ground force of accelerometer set `which`, computed as the baseplate weight times the baseplate acceleration plus the reaction-mass weight times the reaction-mass acceleration, per frame, in `float64` and then `float32`. With `k.accMvPerCount` given the counts are scaled to pounds-force (an estimate, as good as the constant); without it the values are in pound-counts: the same shape, proportional to pounds-force. The sign is as recorded. Raises `ValueError` for a weight, or a given constant or the sensitivity, that is not finite and above 0, and for two channels of different lengths (a shot that was not decoded).
+The ground force of accelerometer set `which`, computed as the baseplate weight times the baseplate acceleration plus the reaction-mass weight times the reaction-mass acceleration, per frame, in `float64` and then `float32`. With `k.accMvPerCount` given the counts are scaled to pounds-force (an estimate, as good as the constant); without it the values are in pound-counts: the same shape, proportional to pounds-force. The sign is as recorded. Raises `VibError` for a weight, or a given constant or the sensitivity, that is not finite and above 0, and for two channels of different lengths (a shot that was not decoded).

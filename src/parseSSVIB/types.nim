@@ -36,7 +36,10 @@ type
     vkOther ## "VIB" with another byte 3 (6 is known): a different file, not decoded
 
   # These errors add no ref fields, and the library leaves their inherited parent nil.
-  VibFormatError* {.acyclic.} = object of CatchableError
+  VibError* {.acyclic.} = object of ValueError
+    ## A refusal of this library, in plain words.
+
+  VibFormatError* {.acyclic.} = object of VibError
     ## Not a `.vib` signature record, or bytes that break the format. The message is
     ## plain words.
     offset*: int64 = -1 ## byte offset of the problem in the file; -1 if none
@@ -44,7 +47,7 @@ type
   VibIncompleteError* {.acyclic.} = object of VibFormatError
     ## A partial last frame (a copy cut short), a header cut short, or no frame at all.
 
-  VibWriteError* {.acyclic.} = object of CatchableError
+  VibWriteError* {.acyclic.} = object of VibError
     ## A shot or an option that the SEG-Y or SEG-D writer cannot take.
 
   VibTime* = object
@@ -116,7 +119,7 @@ type
   VibScale* = object
     ## The per-count constants of the external converter. There are no built-in
     ## values: the caller says them. NaN means not given; a value that needs it raises
-    ## `ValueError`, a writer `VibWriteError`.
+    ## `VibError`, and a writer raises `VibWriteError`.
     accMvPerCount*: float64 = NaN ## `g = counts * this / sensitivity`
     torquePctPerCount*: float64 = NaN ## torque-motor current, percent per count
     lvdtFactor*: float64 = NaN
