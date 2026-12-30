@@ -93,12 +93,12 @@ joinThreads(workers)
 echo frames.load, " frames"
 ```
 
-You can write SEG-Y and SEG-D from a `{.thread.}` proc too. Give each thread its own shot
-and open writer. Threads can write to the same folder when each file has a distinct name.
-
 ```text
 10202 frames
 ```
+
+You can write SEG-Y and SEG-D from a `{.thread.}` proc too. Give each thread its own shot
+and open writer. Threads can write to the same folder when each file has a distinct name.
 
 ## Many shots in one file
 
