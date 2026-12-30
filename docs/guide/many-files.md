@@ -280,6 +280,10 @@ If you catch `VibDiagnosticsError`, keep the finished file and review the writer
 
 ## How fast it is
 
+On GitHub's Linux machines in December 2026, which differ from run to run, decoding is 1700 to
+2200 files a second, and 1400 to 1900 with the trigger fit. CI's job `linux` prints it on every
+push of code (`nim bench`). Two runs: 2176 and 1864 (2026-12-25), 1725 and 1485 (2026-12-30).
+Those are synthetic files (12 s records, one in eight 4 s), already in the system's cache.
 `nim bench`, in a checkout, prints files per second and MB/s for the info, the decode, and the
 decode with the trigger fit. To measure with your own files:
 
