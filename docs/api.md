@@ -312,7 +312,7 @@ proc writeSegy(s: VibShot; path: string; opts = SegyOutputOptions();
                vib = VibWriteOptions())
 ```
 
-Writes `s` as a SEG-Y file at `path`, replacing a file there: one record and the traces `vib` chooses (docs/guide/write-segy-segd.md). When `opts.text` is empty the textual header names the file, the time axis, the traces and the units. Raises `VibWriteError` for a shot or an option that cannot be written (docs/limits.md; an `externalConverter` shot needs a Rev 1 `opts.revision`), and `IOError` when the file cannot be written, or with the writer's diagnostics when it reports any.
+Writes `s` as a SEG-Y file at `path`, replacing a file there: one record and the traces `vib` chooses (docs/guide/write-segy-segd.md). When `opts.text` is empty the textual header names the file, the time axis, the traces and the units. Raises `VibWriteError` for a shot or an option that cannot be written (docs/limits.md; an `externalConverter` shot needs a Rev 1 `opts.revision`), and `IOError` when the file cannot be written, or with the writer's diagnostics when it reports any. Can be called from a `{.thread.}` proc as it is. Threads may share the shot if none changes it.
 
 ### `writeSegd`
 
@@ -320,7 +320,7 @@ Writes `s` as a SEG-Y file at `path`, replacing a file there: one record and the
 proc writeSegd(s: VibShot; path: string; vib = VibWriteOptions())
 ```
 
-Writes `s` as a SEG-D Rev 3 file at `path`, replacing a file there: one record, a channel set per channel type, 32-bit float samples. The recording time is the time of t = 0 when the trigger time is known and the shot has a trigger frame, else the second the recording began. No free text: only the shot block (`vendorLayout`) flags an incomplete recording. Raises `VibWriteError` for a shot or an option that cannot be written (docs/limits.md), and `IOError` when the file cannot be written, or with the writer's diagnostics when it reports any.
+Writes `s` as a SEG-D Rev 3 file at `path`, replacing a file there: one record, a channel set per channel type, 32-bit float samples. The recording time is the time of t = 0 when the trigger time is known and the shot has a trigger frame, else the second the recording began. No free text: only the shot block (`vendorLayout`) flags an incomplete recording. Raises `VibWriteError` for a shot or an option that cannot be written (docs/limits.md), and `IOError` when the file cannot be written, or with the writer's diagnostics when it reports any. Can be called from a `{.thread.}` proc as it is. Threads may share the shot if none changes it.
 
 ### `writeSegyTo`
 

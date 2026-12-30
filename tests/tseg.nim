@@ -22,6 +22,10 @@
 ## Without the shared Rev 0 refusal, `externalRefusals` fails with
 ## "writeSegyTraces accepted converter traces in Rev 0".
 ## With the `tryRemoveFile` of `writeClaimed` taken out, `exclusiveClaim` fails.
+## Without the library's GC-safety cast, `parallelWriters` does not compile. With one
+## extra frame per shot in the parallel output, its byte comparison fails.
+## `-d:parallelWritersOnly` runs only `parallelWriters`, for ThreadSanitizer:
+## `nim c -r --cc:clang -d:useMalloc -d:noSignalHandler -d:parallelWritersOnly --passC:-fsanitize=thread --passL:-fsanitize=thread tests/tseg.nim`.
 
 import std/[atomics, math, options, os, sequtils, strutils]
 import parseSEG
@@ -128,7 +132,41 @@ const
     year: 2001, month: 2, day: 3, hour: 4, minute: 5, second: 7, nanosecond: 789_000_000
   )
 
+proc parallelWriters() =
+  ## Independent shots written to one folder match the same writes run serially.
+  type Job = tuple[folder: string, serial: int64]
+
+  proc writePair(job: Job) {.thread.} =
+    let shot = parseVib(synthVib(SynthVib(afterTrigger: 100 + int(job.serial))))
+    let stem = job.folder / vibFileStem(shot, job.serial)
+    shot.writeSegy(stem & ".direct.sgy")
+    shot.writeSegd(stem & ".direct.sgd")
+    discard shot.writeSegyTo(job.folder, job.serial)
+    discard shot.writeSegdTo(job.folder, job.serial)
+
+  let dir = tmpDir()
+  defer:
+    removeDir(dir)
+  let parallel = dir / "parallel"
+  let serial = dir / "serial"
+  createDir(parallel)
+  createDir(serial)
+  var workers: array[4, Thread[Job]]
+  for i in 0 ..< workers.len:
+    createThread(workers[i], writePair, (parallel, int64(i)))
+  joinThreads(workers)
+  for i in 0 ..< workers.len:
+    writePair((serial, int64(i)))
+  var files = 0
+  for path in walkFiles(parallel / "*"):
+    let name = path.extractFilename
+    doAssert readFile(path) == readFile(serial / name),
+      name & " differs from serial output"
+    inc files
+  doAssert files == 4 * workers.len
+
 proc main*() =
+  parallelWriters()
   let dir = tmpDir()
   defer:
     removeDir(dir)
@@ -1013,18 +1051,15 @@ proc main*() =
     var shot = s
     race.shot = addr shot
     proc worker(r: ptr Race) {.thread.} =
-      {.cast(gcsafe).}:
-        try:
-          discard r.shot[].writeSegyTo(
-            $r.folder,
-            9,
-            vib = VibWriteOptions(channels: {vcReference}, groundForce: {}),
-          )
-          discard r.won.fetchAdd(1)
-        except VibWriteError:
-          discard r.lost.fetchAdd(1)
-        except CatchableError:
-          discard r.other.fetchAdd(1)
+      try:
+        discard r.shot[].writeSegyTo(
+          $r.folder, 9, vib = VibWriteOptions(channels: {vcReference}, groundForce: {})
+        )
+        discard r.won.fetchAdd(1)
+      except VibWriteError:
+        discard r.lost.fetchAdd(1)
+      except CatchableError:
+        discard r.other.fetchAdd(1)
 
     for round in 0 ..< 5:
       removeDir(dir / "race")
@@ -1313,4 +1348,7 @@ proc main*() =
       s.writeSegy(dir / "no" / "such" / "folder" / "x.sgy")
 
 when isMainModule:
-  main()
+  when defined(parallelWritersOnly):
+    parallelWriters()
+  else:
+    main()

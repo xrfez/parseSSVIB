@@ -22,6 +22,7 @@
 ## (`checkRebuilt`) with a wrong factor alone, the blank padding of `incompleteWhy`, and the
 ## `checkBlockFields` bounds other than the 32-bit sentinel, the trigger year and the
 ## trigger nanosecond.
+## Clearing `VibWriteError.msg` before checking it makes `refusedInThreads` fail.
 
 import std/[importutils, math, os, sequtils, strutils, tables, times]
 import parseSEG
@@ -862,16 +863,17 @@ proc main*() =
     ## A refusal leaves nothing behind in a thread that ends, whichever error came first.
     privateAccess(AllocStats)
     type
-      Refusal = proc(s: VibShot, dir: string) {.nimcall.}
+      Refusal = proc(s: VibShot, dir: string) {.nimcall, gcsafe.}
       Input = tuple[shot: ptr VibShot, dir: string, refusal: Refusal]
 
     proc refuse(input: Input) {.thread.} =
-      {.cast(gcsafe).}:
-        try:
-          input.refusal(input.shot[], input.dir)
-          doAssert false, "was not refused"
-        except VibWriteError, IOError:
-          discard
+      try:
+        input.refusal(input.shot[], input.dir)
+        doAssert false, "was not refused"
+      except VibWriteError as e:
+        doAssert e.msg.len > 0, "empty write refusal"
+      except IOError:
+        discard
 
     const
       noConstant = VibWriteOptions(units: vuPhysical)

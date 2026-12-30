@@ -64,7 +64,7 @@ When you do not need the trigger, `findTrigger = false` skips the fit.
 
 ## Several threads
 
-The library has no global state. Give each thread its own shot and buffer:
+Give each decoding thread its own shot and buffer:
 
 ```nim
 import std/[atomics, os]
@@ -95,6 +95,22 @@ echo frames.load, " frames"
 
 ```text
 10202 frames
+```
+
+`writeSegy`, `writeSegd`, `writeSegyTo` and `writeSegdTo` can be called from a `{.thread.}`
+proc as they are. Several threads may read one `VibShot` at a time, as long as none changes it.
+
+Who opens a parseSEG writer in a thread, to put [many shots in one file](#many-shots-in-one-file),
+wraps `openSeismicWriter` and `close` in `{.cast(gcsafe).}:` until parseSEG marks them. The procs
+of this library that append to it need nothing:
+
+```nim fragment
+{.cast(gcsafe).}:
+  var w = openSeismicWriter(path, SegyOutputOptions()) # Rev 2.1
+w.writeSegyTraces(shot, extHeader = true, major = 2)
+{.cast(gcsafe).}:
+  for problem in w.close():
+    echo problem
 ```
 
 ## Many shots in one file

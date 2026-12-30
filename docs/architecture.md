@@ -51,10 +51,13 @@ parseSEG's writer does the rest. What it refuses comes back as a `VibWriteError`
 
 ## Threads and data ownership
 
-There is no global state. A shot and a buffer belong to the caller, and every proc may run in
-several threads on different objects. `writeSegyTo` and `writeSegdTo` create the file in one step
-of the file system that fails when the name exists, so writers in other threads or processes
-cannot take the same name.
+parseSSVIB has no shared mutable state. Its readers, and `writeSegy`, `writeSegd`,
+`writeSegyTo` and `writeSegdTo`, can be called from a `{.thread.}` proc as they are. Several
+threads may read one `VibShot` at a time, as long as none changes it; each thread keeps its own
+buffer and its own open writer. A parseSEG writer that a caller opens in a
+thread needs [two casts for now](guide/many-files.md#several-threads). For independent writes, give each
+writer a distinct output path. By default `writeSegyTo` and `writeSegdTo` claim the name
+exclusively, so only one thread or process can take it.
 
 ## Tests
 
