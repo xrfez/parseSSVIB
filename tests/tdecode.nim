@@ -23,8 +23,14 @@
 ## With the decoder still raising `ValueError`, `errorsNamePath`, `interval`, `infoOnly`,
 ## `setTrigger` and `stems` miss those refusals when catching `VibError`.
 ## Without `export types` in `decode`, this test cannot name `VibShot` or catch its errors.
+## Without the time additions, `timeOrder`, `timeConversion` and `windowMembership`
+## cannot compile. With either window end excluded, `windowMembership` fails at that end.
+## Without the frame predicate and setter, the trigger tests cannot compile. Without
+## either frame bound or the NaN refusal, `setTriggerFrame` accepts that input.
+## With the frame window used for every shot, `triggerWindow` fails for a shot without
+## a frame. With the optional frame passed unconditionally, `setTrigger(t)` refuses NaN.
 
-import std/[importutils, math, os, sequtils, strutils]
+import std/[importutils, math, os, sequtils, strutils, times]
 import parseSSVIB/decode
 import vibsynth
 
@@ -673,8 +679,32 @@ proc main*() =
     let p = parseVib(synthVib(pulse))
     doAssert not p.sweep.valid and p.triggerSource == tsNone and p.triggerFrame.isNaN
 
+  block setTriggerFrame:
+    var s = parseVib(synthVib(SynthVib(afterTrigger: 20)), findTrigger = false)
+    doAssert not s.hasTrigger, "a shot without a frame has no trigger"
+    s.setTriggerFrame(0.0)
+    doAssert s.hasTrigger, "a caller's frame is known"
+    doAssert s.triggerFrame == 0.0 and s.triggerSource == tsGiven and
+      s.triggerSigmaFrames.isNaN
+    doAssert not s.triggerKnown and s.trigger == VibTime()
+    let t = VibTime(year: 2001, month: 2, day: 3)
+    s.setTrigger(t)
+    s.setTriggerFrame(float64(s.len))
+    doAssert s.triggerFrame == float64(s.len)
+    doAssert s.triggerKnown and s.trigger == t
+    let before = $s
+    for bad in [-0.5, float64(s.len) + 1, NaN]:
+      try:
+        s.setTriggerFrame(bad)
+        doAssert false, "setTriggerFrame accepted " & $bad
+      except VibError as e:
+        doAssert e.msg ==
+          "the trigger frame " & $bad & " is outside the shot's " & $s.len & " frames"
+      doAssert $s == before, "a refused frame leaves the shot unchanged"
+
   block setTrigger:
     var s = parseVib(synthVib(SynthVib(preTrigger: 650.25)))
+    doAssert s.hasTrigger, "an estimated frame is known"
     let est = s.triggerFrame
     let t = VibTime(
       year: 2001,
@@ -721,6 +751,66 @@ proc main*() =
     w = n.triggerWindow
     doAssert abs(w.lo - (posixTime(n.start) + 0.2)) < 1e-6 and
       abs(w.hi - (posixTime(n.start) + 1.5)) < 1e-6
+
+  block windowMembership:
+    var s = parseVib(synthVib(SynthVib(afterTrigger: 20)))
+    var earliest = s.start
+    earliest.nanosecond = 200_000_000
+    var latest = s.start
+    inc latest.second
+    latest.nanosecond = 500_000_000
+    doAssert s.inTriggerWindow(earliest), "includes the earliest time without a frame"
+    doAssert s.inTriggerWindow(latest), "includes the latest time without a frame"
+    s = parseVib(synthVib(SynthVib(preTrigger: 600.0)))
+    s.setTrigger(latest, 1000.0)
+    earliest.nanosecond = 500_000_000
+    latest.nanosecond = 520_000_000
+    doAssert s.inTriggerWindow(earliest), "includes the earliest time with a frame"
+    doAssert s.inTriggerWindow(latest), "includes the latest time with a frame"
+    earliest.nanosecond -= 1_000
+    latest.nanosecond += 1_000
+    doAssert not s.inTriggerWindow(earliest), "excludes times before the window"
+    doAssert not s.inTriggerWindow(latest), "excludes times after the window"
+
+  block timeOrder:
+    let
+      beforeLeap = VibTime(
+        year: 2016,
+        month: 12,
+        day: 31,
+        hour: 23,
+        minute: 59,
+        second: 59,
+        nanosecond: 999_999_999,
+      )
+      leap = VibTime(year: 2016, month: 12, day: 31, hour: 23, minute: 59, second: 60)
+      newYear = VibTime(year: 2017, month: 1, day: 1)
+      nextNanosecond = VibTime(year: 2017, month: 1, day: 1, nanosecond: 1)
+    for (earlier, later) in [
+      (beforeLeap, leap), (leap, newYear), (newYear, nextNanosecond)
+    ]:
+      doAssert earlier < later and earlier <= later and earlier != later
+      doAssert not (later < earlier) and not (later <= earlier)
+    doAssert newYear == newYear and newYear <= newYear and not (newYear < newYear)
+
+  block timeConversion:
+    let
+      utcTime = initTime(951868800, 123_456_789)
+      vib = VibTime(year: 2000, month: 3, day: 1, nanosecond: 123_456_789)
+      beforeEpoch = initTime(-1, 999_999_999)
+      leap = VibTime(
+        year: 2016,
+        month: 12,
+        day: 31,
+        hour: 23,
+        minute: 59,
+        second: 60,
+        nanosecond: 123_456_789,
+      )
+    doAssert vib.toTime == utcTime and utcTime.toVibTime == vib
+    doAssert beforeEpoch.toVibTime.toTime == beforeEpoch
+    doAssert leap.toTime.toVibTime ==
+      VibTime(year: 2017, month: 1, day: 1, nanosecond: 123_456_789)
 
   block times:
     let t = VibTime(

@@ -38,6 +38,22 @@ func posixTime(t: VibTime): float64
 
 UTC POSIX seconds of `t`, with its nanoseconds as a fraction (a `float64` holds about 0.2 microseconds of a time near now: keep `t` where an exact time matters).
 
+### `toTime`
+
+```nim fragment
+func toTime(t: VibTime): Time
+```
+
+Converts a valid UTC date and time to `std/times.Time` at nanosecond precision. Second 60 becomes second 0 of the next minute, with the same nanoseconds.
+
+### `toVibTime`
+
+```nim fragment
+func toVibTime(t: Time): VibTime
+```
+
+Converts `t` to a UTC date and time, preserving its nanoseconds.
+
 ### `$`
 
 ```nim fragment
@@ -94,6 +110,14 @@ func samples(s: VibShot; v: VibCycleValue): seq[float32]
 
 The per-cycle value `v` as stored.
 
+### `hasTrigger`
+
+```nim fragment
+func hasTrigger(s: VibShot): bool
+```
+
+True when the shot has a trigger frame, estimated or supplied by the caller.
+
 ### `triggerWindow`
 
 ```nim fragment
@@ -101,6 +125,22 @@ func triggerWindow(s: VibShot): tuple[lo, hi: float64]
 ```
 
 The POSIX seconds the trigger lies in, for pairing the file with the `.dat` of its sweep. With a trigger frame known: the start second plus the frame times the interval, plus 0 to 1.02 s (the first frame lies 0.016 to 1.005 s after the start second in every file seen). Without one: the start second plus 0.2 to 1.5 s (the trigger lay 0.30 to 1.41 s after it).
+
+### `inTriggerWindow`
+
+```nim fragment
+func inTriggerWindow(s: VibShot; t: VibTime): bool
+```
+
+True when `posixTime(t)` lies within `triggerWindow(s)`, including both ends.
+
+### `setTriggerFrame`
+
+```nim fragment
+proc setTriggerFrame(s: var VibShot; frame: float64)
+```
+
+Sets the fractional trigger frame, with source `tsGiven` and NaN uncertainty. Raises `VibError` if `frame` is NaN or outside 0 to `s.len`, inclusive.
 
 ### `setTrigger`
 
@@ -597,7 +637,7 @@ The linear-sweep fit of the reference (`fitSweep`). `valid` is false for a pulse
 VibTriggerSource = enum
   tsNone,                   ## no trigger frame
   tsEstimated,              ## from the reference (the sweep fit)
-  tsGiven                    ## set by the caller (`setTrigger`)
+  tsGiven                    ## set by the caller (`setTriggerFrame` or `setTrigger`)
 ```
 
 Where a shot's trigger frame comes from.
@@ -681,6 +721,22 @@ MaxVibBytes = 67108864
 ```
 
 larger files are refused before reading
+
+### `&lt;`
+
+```nim fragment
+func `<`(a, b: VibTime): bool
+```
+
+True when `a` is before `b`, to the nanosecond. Second 60 sorts after second 59 of the same minute and before second 0 of the next minute.
+
+### `&lt;=`
+
+```nim fragment
+func `<=`(a, b: VibTime): bool
+```
+
+True when `a` is before or equal to `b`, with the same ordering as `<`.
 
 ## parseSSVIB/units
 

@@ -26,7 +26,7 @@
 ## to call from several threads on different files and objects (there is no global
 ## state).
 
-import std/[math, os, strutils]
+import std/[math, os, strutils, times]
 import ./[sweep, types]
 export types
 
@@ -129,6 +129,26 @@ func posixTime*(t: VibTime): float64 =
   ## about 0.2 microseconds of a time near now: keep `t` where an exact time matters).
   float64(posixSeconds(t)) + float64(t.nanosecond) / 1e9
 
+func toTime*(t: VibTime): Time =
+  ## Converts a valid UTC date and time to `std/times.Time` at nanosecond precision.
+  ## Second 60 becomes second 0 of the next minute, with the same nanoseconds.
+  initTime(posixSeconds(t), t.nanosecond)
+
+func toVibTime*(t: Time): VibTime =
+  ## Converts `t` to a UTC date and time, preserving its nanoseconds.
+  # The UTC zone has a fixed offset and needs no local timezone lookup.
+  {.cast(noSideEffect).}:
+    let date = t.utc
+    result = VibTime(
+      year: date.year,
+      month: ord(date.month),
+      day: date.monthday,
+      hour: date.hour,
+      minute: date.minute,
+      second: date.second,
+      nanosecond: date.nanosecond,
+    )
+
 func `$`*(t: VibTime): string =
   ## ISO 8601 with microseconds, `2001-02-03T04:05:06.789000Z`.
   intToStr(t.year, 4) & "-" & intToStr(t.month, 2) & "-" & intToStr(t.day, 2) & "T" &
@@ -205,6 +225,10 @@ func samples*(s: VibShot, v: VibCycleValue): seq[float32] =
   ## The per-cycle value `v` as stored.
   s.cycle[v]
 
+func hasTrigger*(s: VibShot): bool {.inline.} =
+  ## True when the shot has a trigger frame, estimated or supplied by the caller.
+  not s.triggerFrame.isNaN
+
 func triggerWindow*(s: VibShot): tuple[lo, hi: float64] =
   ## The POSIX seconds the trigger lies in, for pairing the file with the `.dat` of
   ## its sweep. With a trigger frame known: the start second plus the frame times
@@ -212,11 +236,29 @@ func triggerWindow*(s: VibShot): tuple[lo, hi: float64] =
   ## start second in every file seen). Without one: the start second plus 0.2 to
   ## 1.5 s (the trigger lay 0.30 to 1.41 s after it).
   let base = posixTime(s.start)
-  if not s.triggerFrame.isNaN:
+  if s.hasTrigger:
     let at = base + s.triggerFrame * s.sampleIntervalUs / 1e6
     result = (at, at + 1.02)
   else:
     result = (base + 0.2, base + 1.5)
+
+func inTriggerWindow*(s: VibShot, t: VibTime): bool =
+  ## True when `posixTime(t)` lies within `triggerWindow(s)`, including both ends.
+  let window = s.triggerWindow
+  let at = posixTime(t)
+  at >= window.lo and at <= window.hi
+
+proc setTriggerFrame*(s: var VibShot, frame: float64) =
+  ## Sets the fractional trigger frame, with source `tsGiven` and NaN uncertainty.
+  ## Raises `VibError` if `frame` is NaN or outside 0 to `s.len`, inclusive.
+  if not (frame >= 0 and frame <= float64(s.len)):
+    raise newException(
+      VibError,
+      "the trigger frame " & $frame & " is outside the shot's " & $s.len & " frames",
+    )
+  s.triggerFrame = frame
+  s.triggerSigmaFrames = NaN
+  s.triggerSource = tsGiven
 
 proc setTrigger*(s: var VibShot, t: VibTime, frame = NaN) =
   ## Records the trigger time from elsewhere (the `.dat` file of the sweep): `t`, UTC.
@@ -226,14 +268,7 @@ proc setTrigger*(s: var VibShot, t: VibTime, frame = NaN) =
   if not validTime(t):
     raise newException(VibError, "the trigger time " & $t & " is not a valid date")
   if not frame.isNaN:
-    if not (frame >= 0 and frame <= float64(s.len)):
-      raise newException(
-        VibError,
-        "the trigger frame " & $frame & " is outside the shot's " & $s.len & " frames",
-      )
-    s.triggerFrame = frame
-    s.triggerSigmaFrames = NaN
-    s.triggerSource = tsGiven
+    s.setTriggerFrame(frame)
   s.trigger = t
   s.triggerKnown = true
 

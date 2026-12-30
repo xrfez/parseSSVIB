@@ -176,10 +176,6 @@ func recordOf*(s: VibInfo, opts: VibWriteOptions): int64 =
   else:
     1
 
-func hasTrigger*(s: VibShot): bool =
-  ## Whether the trigger frame is known, estimated or given.
-  not s.triggerFrame.isNaN
-
 func originFrame*(s: VibShot, opts: VibWriteOptions): float64 =
   ## The frame that is t = 0.
   if opts.timeAxis == vaTrigger and s.hasTrigger: s.triggerFrame else: 0.0
