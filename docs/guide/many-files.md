@@ -64,7 +64,7 @@ When you do not need the trigger, `findTrigger = false` skips the fit.
 
 ## Several threads
 
-The library has no global state. Give each thread its own shot and buffer:
+Give each decoding thread its own shot and buffer:
 
 ```nim
 import std/[atomics, os]
@@ -92,6 +92,9 @@ for i in 0 .. workers.high:
 joinThreads(workers)
 echo frames.load, " frames"
 ```
+
+You can write SEG-Y and SEG-D from a `{.thread.}` proc too. Give each thread its own shot
+and open writer. Threads can write to the same folder when each file has a distinct name.
 
 ```text
 10202 frames

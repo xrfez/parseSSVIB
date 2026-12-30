@@ -47,6 +47,9 @@
 ## bytes; polarity is as recorded. `addShotBlock` and `withVibShotCard` serve a writer
 ## of many shots.
 ##
+## The writers can be called from a `{.thread.}` proc. Give each thread its own shot
+## and writer, and use distinct output paths for independent writes.
+##
 ## **Errors.** A value the format cannot hold or an option that makes no sense raises
 ## `VibWriteError` with plain words: a constant a physical trace needs and the caller
 ## did not give, a record number SEG-D cannot hold, an interval that is not a whole
@@ -255,6 +258,11 @@ template translating(s: VibInfo, what: string, body: untyped) =
   if failure.len > 0:
     fail(s, failure)
 
+template callWriter(call: untyped) =
+  # Each writer owns its sink and buffers. Keep the cast until parseSEG's close is gcsafe.
+  {.cast(gcsafe).}:
+    call
+
 proc writeSegyTraces*(
     w: var SeismicWriter,
     s: VibShot,
@@ -284,7 +292,8 @@ proc writeSegyTraces*(
     overrides.add headerOverride("ext1.nanoseconds", headerClock(s, opts).nanosecond)
   for t in outTraces(s, opts, false, extHeader, rev):
     translating(s, "SEG-Y"):
-      w.writeTrace(t.keys, t.samples, overrides, t.channelType)
+      callWriter:
+        w.writeTrace(t.keys, t.samples, overrides, t.channelType)
 
 proc writeSegdTraces*(w: var SeismicWriter, s: VibShot, opts = VibWriteOptions()) =
   ## Appends the traces of `s` to the open SEG-D Rev 3 writer `w`, one record numbered
@@ -303,13 +312,15 @@ proc writeSegdTraces*(w: var SeismicWriter, s: VibShot, opts = VibWriteOptions()
   var first = true
   for t in outTraces(s, opts, true, false):
     translating(s, "SEG-D"):
-      w.writeTrace(
-        t.keys,
-        t.samples,
-        [],
-        t.channelType,
-        externalHeader = (if first: block0 else: @[]),
-      )
+      let externalHeader =
+        if first:
+          block0
+        else:
+          @[]
+      callWriter:
+        w.writeTrace(
+          t.keys, t.samples, [], t.channelType, externalHeader = externalHeader
+        )
     first = false
 
 func wrapped(cards: var seq[string], text: string) =
@@ -407,8 +418,11 @@ proc textCards*(s: VibShot, opts: VibWriteOptions): seq[string] =
 
 proc finish(w: var SeismicWriter) =
   ## Closes the writer; its diagnostics, if any, become an `IOError`.
+  var diagnostics: DiagLog
+  callWriter:
+    diagnostics = w.close()
   var problems: seq[string] = @[]
-  for d in w.close():
+  for d in diagnostics:
     problems.add d.msg
   if problems.len > 0:
     raise newException(CloseDiagnostics, problems.join("; "))
@@ -445,6 +459,7 @@ proc writeSegy*(
   ## `VibWriteError` for a shot or an option that cannot be written (docs/limits.md; an
   ## `externalConverter` shot needs a Rev 1 `opts.revision`), and `IOError` when the file
   ## cannot be written, or with the writer's diagnostics when it reports any.
+  ## Can be called from a `{.thread.}` proc with that thread's own shot and output path.
   checkSegyFile(s, opts, vib)
   var o = opts
   if o.text.len == 0:
@@ -453,7 +468,8 @@ proc writeSegy*(
     o.text = withVibShotCard(o.text)
   var w: SeismicWriter
   translating(s, "SEG-Y"):
-    w = openSeismicWriter(path, o)
+    callWriter:
+      w = openSeismicWriter(path, o)
   if vib.vendorLayout:
     w.addShotBlock(s, vib)
   w.writeSegyTraces(s, vib, opts.revision.major >= 2, int(opts.revision.major))
@@ -468,18 +484,18 @@ proc writeSegd*(s: VibShot, path: string, vib = VibWriteOptions()) =
   ## incomplete recording. Raises `VibWriteError` for a shot or an option that cannot be
   ## written (docs/limits.md), and `IOError` when the file cannot be written, or with the
   ## writer's diagnostics when it reports any.
+  ## Can be called from a `{.thread.}` proc with that thread's own shot and output path.
   checkOptions(s, vib, true)
   var w: SeismicWriter
   translating(s, "SEG-D"):
     let clock = headerClock(s, vib)
-    w = openSeismicWriter(
-      path,
-      SegdOutputOptions(
-        sampleIntervalUs: s.sampleIntervalUs,
-        numSamples: s.len,
-        time: float64(clock.seconds) + float64(clock.nanosecond) / 1e9,
-      ),
+    let opts = SegdOutputOptions(
+      sampleIntervalUs: s.sampleIntervalUs,
+      numSamples: s.len,
+      time: float64(clock.seconds) + float64(clock.nanosecond) / 1e9,
     )
+    callWriter:
+      w = openSeismicWriter(path, opts)
   w.writeSegdTraces(s, vib)
   translating(s, "SEG-D"):
     w.finish()
