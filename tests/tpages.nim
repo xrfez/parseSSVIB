@@ -13,7 +13,7 @@
 ##
 ## Examples: each `nim` code block of a page is a module of its own, so it must hold every import it
 ## needs, as a reader copies it. A block that is not a whole example has a second word after `nim`:
-## "```nim fragment". One program imports them all. It is run with the full paths of two files made
+## "```nim fragment". One program imports all plain ```nim blocks. It takes two files made
 ## with tests/vibsynth.nim, `0001.VIB` (6601 frames) and `0002.VIB` (3601 frames, a later start),
 ## and with PARSESEG_VENDOR_PATH set to the repository's vendormaps/. Before each example the folder
 ## of those paths is made anew, with fresh copies, and becomes the current one.
@@ -36,8 +36,13 @@
 ## the loop fails it, as does a misspelled vendor map field in the guide's read-back example.
 ## With `docs/limits.md` renamed in the doc comment of `toseg`'s `writeSegy` and `nim apidoc` run,
 ## `checkPaths` fails, and with the page's name back in, it passes.
-## With a flat `run` folder in place of `run/0042/20010203`, the day conversion refuses both
-## files with "controller serial missing".
+## The "```nim program" in many-files.md runs separately on folders. Its three "```console"
+## blocks show the mixed, repeat and successful runs. The old example refused both units,
+## mistook 2026 for a controller serial, accepted files and lost the parent of a linked folder.
+## Seen to fail with `of pcDir: discard`, the existing-file check removed, or `quit(0)`.
+## Also with the argument, extension, empty tree or link checks removed, a path printed twice,
+## a read error left uncaught or the input path used without `expandFilename`. A failed move
+## prints an extra line with the full OSError message or the Windows line ending left on it.
 
 import std/[os, osproc, sequtils, sets, strutils, tables]
 from std/unicode import Rune, `$`, `==`, isAlpha, runes, size, toLower
@@ -53,10 +58,12 @@ type Place = enum
   shown ## a line of a "```text" block: what an example prints
   code ## a line of a block that is no whole Nim example
   example ## a line of a whole Nim example
+  program ## a standalone Nim program
+  console ## what the standalone program prints
 
 iterator places(page: string): (Place, string) =
   ## Each line of `page` with where it stands. A block opens with three or more backticks or
-  ## tildes and closes with at least as many of the same; its first word is the language.
+  ## tildes and closes with at least as many of the same.
   var open = ""
   var inside = text
   for line in readFile(page).splitLines:
@@ -68,14 +75,11 @@ iterator places(page: string): (Place, string) =
     let info = bare[mark.len .. ^1].splitWhitespace
     if open.len == 0 and mark.len > 0:
       open = mark
-      let language =
-        if info.len == 1:
-          info[0].toLowerAscii
-        else:
-          ""
       inside =
-        case language
+        case info.join(" ").toLowerAscii
         of "nim": example
+        of "nim program": program
+        of "console": console
         of "text": shown
         else: code
       yield (fence, line)
@@ -126,18 +130,18 @@ proc headings(page: string): HashSet[string] =
 
 type Example = object
   code: string
-  shown: seq[string] ## the "```text" blocks that follow it
+  shown: seq[string] ## the output blocks that follow it
 
-proc examples(page: string): seq[Example] =
+proc examples(page: string, source = example, output = shown): seq[Example] =
   ## The page's whole examples, each as it stands there.
   var before = text
   for place, line in page.places:
-    if place == example:
-      if before != example:
+    if place == source:
+      if before != source:
         result.add Example()
       result[^1].code.add line & "\n"
-    elif place == shown and result.len > 0:
-      if before != shown:
+    elif place == output and result.len > 0:
+      if before != output:
         result[^1].shown.add ""
       result[^1].shown[^1].add line & "\n"
     before = place
@@ -255,6 +259,14 @@ proc freshModule(inputs, work: string): string =
   ## The module that readies the folder an example runs in, and reports each error raised.
   result = """
 import std/os
+import parseSEG, parseSSVIB
+
+# Make the single-file references here, where the examples already need parseSEG.
+for name in $FILES:
+  let path = $INPUTS / name
+  readVib(path).writeSegy(path & ".sgy",
+    SegyOutputOptions(revision: SegyRevision(major: 1, minor: 0)),
+    VibWriteOptions(vendorLayout: false))
 
 proc report(e: ref Exception): bool {.nimcall.} =
   if e.name != "ValueError": # parseSEG raises and catches it while it reads a vendor map
@@ -331,9 +343,112 @@ proc checkOutput(output: string, examples: seq[(string, Example)]) =
       doAssert expected.comparable in printed.comparable,
         name & " does not print what its page shows:\n" & expected & "but:\n" & printed
 
+proc tryLink(source, link: string): bool =
+  ## Some systems do not allow the test to make links.
+  try:
+    createSymlink(source, link)
+    result = true
+  except OSError:
+    result = false
+
+proc compileDayFolder(scratch, code: string, paths: seq[string]): string =
+  ## This example takes folders as arguments and calls quit, so it needs its own executable.
+  let source = scratch / "dayfolder.nim"
+  result = scratch / "dayfolder".addFileExt(ExeExt)
+  writeFile(source, code)
+  let (log, status) = execCmdEx(
+    quoteShellCommand(
+      @[getCurrentCompilerExe(), "c", "--hints:off", "--warnings:off"] & paths &
+        @["--nimcache:" & scratch / "daycache", "-o:" & result, source]
+    ),
+    workingDir = scratch,
+  )
+  doAssert status == 0, "dayfolder does not compile:\n" & log
+
+proc checkDayFolder(root, scratch, inputs: string, paths: seq[string]) =
+  let programs = examples(root / "docs/guide/many-files.md", program, console)
+  doAssert programs.len == 1, "mark the dayfolder example with ```nim program"
+  let day = programs[0]
+  doAssert day.shown.len == 3, "show all three dayfolder runs in ```console blocks"
+  let exe = compileDayFolder(scratch, day.code, paths)
+
+  proc run(expected: int, args: varargs[string]): string =
+    let (output, code) =
+      execCmdEx(quoteShellCommand(@[exe] & @args), workingDir = scratch)
+    doAssert code == expected,
+      "dayfolder " & args.join(" ") & " exited " & $code & ":\n" & output
+    result = output.multiReplace(
+      (expandFilename(scratch) & DirSep, ""), ("\r\n", "\n"), ("\\", "/")
+    )
+
+  let input = scratch / "day"
+  let output = scratch / "segy"
+  createDir(input / "unitA")
+  createDir(input / "unitB")
+  writeFile(input / "notes.txt", "ignored\n")
+  writeFile(input / "unitA" / Files[0], synthVib(SynthVib()))
+  writeFile(input / "unitB" / Files[0], synthVib(SynthVib(amplitude: 10000)))
+  writeFile(input / "unitA/0002.Vib", synthVib(SynthVib(tailBytes: 9)))
+  writeFile(input / "unitA/0003.vib", "")
+  writeFile(input / "unitA/0004.vib", synthOtherKind(5))
+  let first = run(1, "day", "segy")
+  doAssert first == day.shown[0], "mixed folder:\n" & first
+  let a = output / "unitA/0001.VIB.sgy"
+  let b = output / "unitB/0001.VIB.sgy"
+  let saved = (readFile(a), readFile(b))
+  for path in walkDirRec(output):
+    doAssert not path.endsWith(".part"), path
+  let again = run(1, "day", "segy")
+  doAssert again == day.shown[1], "repeat run:\n" & again
+  doAssert saved == (readFile(a), readFile(b))
+
+  # A year in the path must never become the controller serial in the header.
+  let layout = "2026" / "Day031"
+  let good = scratch / "good" / layout
+  createDir(good)
+  for name in Files:
+    copyFile(inputs / name, good / name)
+  let clean = run(0, "good", "segy")
+  doAssert clean == day.shown[2], "complete folder:\n" & clean
+  for name in Files:
+    let sgy = name & ".sgy"
+    doAssert readFile(output / layout / sgy) == readFile(inputs / sgy), name
+
+  # A directory at the target makes the final move fail.
+  createDir(scratch / "blocked" / layout / "0001.VIB.sgy")
+  let blocked = run(1, "good", "blocked")
+  doAssert blocked.count('\n') == 3 and "0001.VIB.sgy cannot be written: " in blocked,
+    blocked
+  doAssert blocked.endsWith("1 written, 1 refused\n")
+
+  const usage =
+    "usage: dayfolder <folder with the .vib files> <folder for the SEG-Y files>\n"
+  doAssert run(1) == usage
+  doAssert run(1, "day") == usage
+  doAssert run(1, "missing", "unused") == usage
+  doAssert run(1, good / Files[0], "unused") == usage
+  createDir(scratch / "empty")
+  doAssert run(1, "empty", "unused") ==
+    "empty: no .vib file in it\n0 written, 1 refused\n"
+  doAssert not dirExists(scratch / "unused")
+
+  let links = scratch / "links"
+  createDir(links)
+  if tryLink(good / Files[0], links / "file.vib") and tryLink(good, links / "folder"):
+    let linked = run(1, "links", "out")
+    doAssert "links/folder: a link to a folder is not followed" in linked
+    doAssert linked.endsWith("1 written, 1 refused\n")
+    doAssert readFile(scratch / "out/file.vib.sgy") ==
+      readFile(output / layout / "0001.VIB.sgy")
+  when defined(linux):
+    createDir(good / "child")
+    if tryLink(good / "child", scratch / "link"):
+      let parent = run(0, "link/..", "parent")
+      doAssert parent.endsWith("2 written, 0 refused\n")
+      doAssert fileExists(scratch / "parent/0001.VIB.sgy")
+
 proc runExamples(root: string, pages: seq[string]) =
-  ## Every whole example of `pages` compiles and runs. One program has them all, so that parseSEG is
-  ## compiled once and not once a page.
+  ## Compile the ordinary examples together, and the folder converter separately.
   # The dependencies, as nim.cfg gives them.
   var paths = @["--path:" & root / "src"]
   for line in lines(root / "nim.cfg"):
@@ -342,7 +457,7 @@ proc runExamples(root: string, pages: seq[string]) =
 
   let scratch = getTempDir() / "parseSSVIB-pages-" & $getCurrentProcessId()
   let inputs = scratch / "inputs"
-  let work = scratch / "run" / "0042" / "20010203"
+  let work = scratch / "run"
   createDir(scratch)
   defer:
     removeDir(scratch)
@@ -362,6 +477,7 @@ proc runExamples(root: string, pages: seq[string]) =
   # An example that calls `quit` ends the program, and those after it are not tried.
   doAssert output.strip.endsWith(Ran), "an example ends the program early:\n" & output
   checkOutput(output, examples)
+  checkDayFolder(root, scratch, inputs, paths)
 
 proc main*() =
   let root = currentSourcePath().parentDir.parentDir

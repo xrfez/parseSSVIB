@@ -2,103 +2,117 @@
 
 ## A whole day's folder
 
-This program writes one plain SEG-Y Rev 1 file per sweep into `segy`. See
+This program writes one plain SEG-Y Rev 1 file per sweep. See
 [Which file for which reader](write-segy-segd.md#which-file-for-which-reader) for reader
 compatibility and [What an error means](../limits.md#what-an-error-means) for refusals.
 
-```nim
-import std/[algorithm, exitprocs, os, strutils]
+```nim program
+import std/[algorithm, os, strutils]
 import parseSEG, parseSSVIB
+
 let rev1 = SegyOutputOptions(revision: SegyRevision(major: 1, minor: 0))
 let plain = VibWriteOptions(vendorLayout: false)
-var paths: seq[string] = @[]
 var written, refused: int
 
-proc collect(folder: string) =
+proc refuse(path, why: string) =
+  ## Says on stderr why `path` gives no file, and counts it.
+  stderr.writeLine(if path in why: why else: path & ": " & why)
+  inc refused
+
+proc vibFiles(folder: string): seq[string] =
+  ## The `.vib` files in `folder` and in the folders inside it.
   try:
     for kind, path in walkDir(folder, checkDir = true):
       case kind
-      of pcDir: collect(path)
+      of pcDir: result.add vibFiles(path)
       of pcLinkToDir: # it can lead round in a circle
-        stderr.writeLine(path, ": a link to a folder is not followed; name the folder itself")
-        inc refused
+        refuse(path, "a link to a folder is not followed: convert that folder by itself")
       of pcFile, pcLinkToFile:
         if path.splitFile.ext.cmpIgnoreCase(".vib") == 0:
-          paths.add(path)
+          result.add path
   except OSError as e:
-    stderr.writeLine(folder, ": ", osErrorMsg(OSErrorCode(e.errorCode)).strip)
-    inc refused
+    refuse(folder, "the folder cannot be read: " & osErrorMsg(OSErrorCode(e.errorCode)).strip)
 
-for arg in commandLineParams():
-  if dirExists(arg):
-    collect(arg)
-  else:
-    paths.add(arg)
-paths.sort()
-for path in paths:
+if paramCount() != 2 or not dirExists(paramStr(1)):
+  quit("usage: dayfolder <folder with the .vib files> <folder for the SEG-Y files>")
+let folder = expandFilename(paramStr(1)) # the real path: `..` after a link misleads the walk
+for path in sorted(vibFiles(folder)):
+  # Named after the source file: nothing is made up, and no two files get one name.
+  let target = paramStr(2) / path.relativePath(folder) & ".sgy"
   try:
-    let shot = readVib(path)
-    let serial = serialFromPath(path.absolutePath.normalizedPath)
-    if serial < 0:
-      raise newException(ValueError, "controller serial missing. Use <serial>/<date>/")
-    echo path.extractFilename, " -> ", shot.writeSegyTo("segy", serial, rev1, plain)
-    inc written
+    if fileExists(target):
+      refuse(path, target & " exists and is not overwritten")
+    else:
+      let shot = readVib(path)
+      createDir(target.parentDir)
+      shot.writeSegy(target & ".part", rev1, plain) # a run cut off leaves no .sgy
+      moveFile(target & ".part", target)
+      echo path, " -> ", target
+      inc written
+  except OSError as e:
+    refuse(path, target & " cannot be written: " & osErrorMsg(OSErrorCode(e.errorCode)).strip)
   except CatchableError as e:
-    let label = path & ": "
-    let named = e.msg.startsWith(label) or e.msg.startsWith("cannot read " & label)
-    stderr.writeLine(if named: "" else: label, e.msg)
-    inc refused
-if written == 0 and refused == 0:
-  stderr.writeLine("No input files named or .vib files found")
-else:
-  echo written, " written, ", refused, " refused"
-setProgramResult(ord(written == 0 or refused > 0))
+    refuse(path, e.msg)
+if written + refused == 0:
+  refuse(folder, "no .vib file in it")
+echo written, " written, ", refused, " refused"
+quit(ord(refused > 0))
 ```
 
-The program searches folders recursively for files ending in `.vib` (ignoring case), and
-takes a link to a file like the file. It tries every file named on the command line,
-regardless of its extension, and counts a folder it cannot open, or a link to a folder
-inside a folder it searches, as a refusal. With no files to try and no refusals, it prints
-one line to stderr and exits with status 1.
+Save it as `dayfolder.nim` and run
+`nim c -r -d:release dayfolder.nim /path/to/day /path/to/segy`.
 
-With one complete file, one cut short, one empty file, and one of another kind, the
-program exits with status 1.
+The program searches the first folder and every folder inside it for files ending in
+`.vib` (any case). A link to a file counts. Under the second folder it repeats each
+source path and adds `.sgy`. For example, `day/unitA/0001.VIB` becomes
+`segy/unitA/0001.VIB.sgy`. If the run stops during a write, it can leave a `.part`
+file, never an unfinished `.sgy`.
+
+Any folder layout works. The `.vib` file does not hold the controller number, and the
+program never guesses it from folder names or puts it in the text header. For names
+with the number and time, see
+[Into a folder, under a name made for you](write-segy-segd.md#into-a-folder-under-a-name-made-for-you).
+
+The program reports each refusal on one line of stderr and continues. It counts a file
+it cannot convert, an output that already exists, a folder it cannot read and a link to
+a folder as refusals. If the whole input tree has no `.vib` files and no other refusals,
+it counts one refusal. The exit status is 0 only when nothing was refused.
+
+Two days can have the same relative path, such as `0001.VIB`. The second run refuses
+to overwrite the first day's output. Give each run its own output folder or run once
+on the folder that holds both days.
+
+Here two units recorded a sweep in the same second under the same name. One other
+file is cut short, one is empty and one is of another kind. The program exits with
+status 1. The paths below omit the common parent folder.
 
 ```console
-0001.VIB -> segy/1234_20010203T040506Z_vib.sgy
-1234/20010203/0002.Vib: the file ends 9 bytes into a frame: a copy cut short
-1234/20010203/0003.vib: the file is empty: not a .vib file (it must start with VIB)
-1234/20010203/0004.vib: a .vib file of another kind (6 values per record, 36-byte records): not a signature record
-1 written, 3 refused
+day/unitA/0001.VIB -> segy/unitA/0001.VIB.sgy
+day/unitA/0002.Vib: the file ends 9 bytes into a frame: a copy cut short
+day/unitA/0003.vib: the file is empty: not a .vib file (it must start with VIB)
+day/unitA/0004.vib: a .vib file of another kind (6 values per record, 36-byte records): not a signature record
+day/unitB/0001.VIB -> segy/unitB/0001.VIB.sgy
+2 written, 3 refused
 ```
 
-On a repeat run, the program preserves the existing output and exits with status 1.
+Run it again with the same folders. Both outputs stay unchanged and the exit status is 1.
 
 ```console
-1234/20010203/0001.VIB: vib file 1: the output file segy/1234_20010203T040506Z_vib.sgy exists and is not overwritten
-1234/20010203/0002.Vib: the file ends 9 bytes into a frame: a copy cut short
-1234/20010203/0003.vib: the file is empty: not a .vib file (it must start with VIB)
-1234/20010203/0004.vib: a .vib file of another kind (6 values per record, 36-byte records): not a signature record
-0 written, 4 refused
+day/unitA/0001.VIB: segy/unitA/0001.VIB.sgy exists and is not overwritten
+day/unitA/0002.Vib: the file ends 9 bytes into a frame: a copy cut short
+day/unitA/0003.vib: the file is empty: not a .vib file (it must start with VIB)
+day/unitA/0004.vib: a .vib file of another kind (6 values per record, 36-byte records): not a signature record
+day/unitB/0001.VIB: segy/unitB/0001.VIB.sgy exists and is not overwritten
+0 written, 5 refused
 ```
 
-With two complete files in `0042/20010203/`, the program exits with status 0.
+With two complete files under `good/2026/Day031`, the exit status is 0.
 
-```text
-0001.VIB -> segy/0042_20010203T040506Z_vib.sgy
-0002.VIB -> segy/0042_20010203T040518Z_vib.sgy
+```console
+good/2026/Day031/0001.VIB -> segy/2026/Day031/0001.VIB.sgy
+good/2026/Day031/0002.VIB -> segy/2026/Day031/0002.VIB.sgy
 2 written, 0 refused
 ```
-
-Save it as `dayfolder.nim` and run `nim c -r -d:release dayfolder.nim /path/to/day`.
-If your folders use a different layout, replace the `let serial = ...` line. For a folder of
-one vibrator, paste its number:
-
-```nim fragment
-    let serial = 1234'i64 # the controller's own number
-```
-
-With several vibrators, run the program once for each vibrator's folder, with its number.
 
 ## List files without decoding them
 
