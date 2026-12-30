@@ -1,4 +1,5 @@
 ## Decoder of a vibrator controller's `.vib` signature file.
+## Import this module for the decoder and its public data and exception types.
 ##
 ## A file is a 47-byte header and then fixed 26-byte frames to its end, all
 ## little-endian: no blocks, no checksums, no record header and no sample count.
@@ -35,6 +36,7 @@
 
 import std/[math, os, strutils]
 import ./[sweep, types]
+export types
 
 const
   DefaultIntervalUs = 500.0

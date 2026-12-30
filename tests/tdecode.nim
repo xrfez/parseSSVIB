@@ -22,9 +22,10 @@
 ## does the same.
 ## With the decoder still raising `ValueError`, `errorsNamePath`, `interval`, `infoOnly`,
 ## `setTrigger` and `stems` miss those refusals when catching `VibError`.
+## Without `export types` in `decode`, this test cannot name `VibShot` or catch its errors.
 
 import std/[importutils, math, os, sequtils, strutils]
-import parseSSVIB/[decode, types]
+import parseSSVIB/decode
 import vibsynth
 
 proc bits(x: float32): uint32 =

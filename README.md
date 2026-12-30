@@ -38,8 +38,8 @@ atlas use https://github.com/xrfez/parseSSVIB
 Save the example below as `vib.nim` in that folder and run `nim c -r vib.nim path/to/0001.VIB`.
 
 Atlas puts twelve packages into `deps/` (parseSEG and what it needs, for writing SEG) and their
-paths into `nim.cfg`. Decoding alone, `import parseSSVIB/[decode, types]`, uses the standard
-library only.
+paths into `nim.cfg`. `import parseSSVIB/decode` brings in the decoder, its data types and
+its exceptions using only the standard library.
 
 Nimble does not work yet: it does not install a file that parseSEG 0.33.0 and earlier read.
 

@@ -2,7 +2,7 @@
 
 ```nim
 import std/os
-import parseSSVIB
+import parseSSVIB/decode
 
 for path in commandLineParams():
   try:

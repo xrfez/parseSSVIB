@@ -9,6 +9,7 @@
   before `except ValueError` so their handlers still run.
 - `VibDiagnosticsError` is an `IOError` with diagnostics from parseSEG after the
   output file was finished. Keep the file and review the diagnostics.
+- `import parseSSVIB/decode` also makes the decoder's data types and exceptions available.
 - The SEG-Y and SEG-D writers can be called from Nim `{.thread.}` procs.
 - A refusal (`VibFormatError`, `VibIncompleteError`, `VibWriteError`, or the `IOError` for a file that cannot be read or a folder that cannot be made) no longer leaves an ORC cycle buffer behind when its thread exits.
 - `writeSegyTraces` refuses the external converter's traces in SEG-Y Rev 0 before appending any traces.
