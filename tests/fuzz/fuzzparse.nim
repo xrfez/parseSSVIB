@@ -1,11 +1,12 @@
 ## libFuzzer target for `parseVib` (not part of the test run).
 ##
 ## Build (clang with libFuzzer), from the package folder:
-##   nim c --cc:clang --panics:on -d:release -d:useMalloc -g --noMain:on \
+##   nim c --cc:clang --panics:on -d:release -d:useMalloc -d:noSignalHandler -g --noMain:on \
 ##     --passC:"-fsanitize=fuzzer,address" --passL:"-fsanitize=fuzzer,address" \
 ##     -o:fuzzparse tests/fuzz/fuzzparse.nim
 ##   mkdir corpus   # and put in it files that `synthVib` (tests/vibsynth.nim) writes
 ##   ./fuzzparse -max_len=131072 corpus
+## Without -d:noSignalHandler Nim takes a SIGSEGV (exit 139) and libFuzzer writes no crash-*.
 ## Without libFuzzer, replay files: `nim c -d:fuzzStandalone tests/fuzz/fuzzparse.nim`
 ## then `./fuzzparse input...` (with none, it replays a few synthetic files).
 ## tests/tfuzzreplay.nim builds and runs it that way, so it cannot stop compiling

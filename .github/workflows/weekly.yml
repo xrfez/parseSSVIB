@@ -24,7 +24,8 @@ env:
 
 jobs:
   asan:
-    if: ${{ !github.event.repository.private }}   # free on public repositories only
+    # If a scheduled run's event lacks the repository, !private would be true and a private repository would be billed; this form is false then.
+    if: ${{ github.event.repository.visibility == 'public' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -90,7 +91,8 @@ jobs:
           nim asan $names --once
 
   fuzz:
-    if: ${{ !github.event.repository.private }}   # free on public repositories only
+    # If a scheduled run's event lacks the repository, !private would be true and a private repository would be billed; this form is false then.
+    if: ${{ github.event.repository.visibility == 'public' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -138,7 +140,8 @@ jobs:
 
       - name: Build the fuzz target, as its header says
         run: |
-          nim c --cc:clang --panics:on -d:release -d:useMalloc -g --noMain:on \
+          # Without -d:noSignalHandler Nim takes a SIGSEGV (exit 139) and libFuzzer writes no crash-*.
+          nim c --cc:clang --panics:on -d:release -d:useMalloc -d:noSignalHandler -g --noMain:on \
             --passC:"-fsanitize=fuzzer,address" --passL:"-fsanitize=fuzzer,address" \
             -o:"$RUNNER_TEMP/fuzzparse" tests/fuzz/fuzzparse.nim
 
