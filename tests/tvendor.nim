@@ -23,6 +23,7 @@
 ## `checkBlockFields` bounds other than the 32-bit sentinel, the trigger year and the
 ## trigger nanosecond.
 ## Clearing `VibWriteError.msg` before checking it makes `refusedInThreads` fail.
+## With the whole `OSError` message in `claimedPath`, `refusals` finds a second line.
 
 import std/[importutils, math, os, sequtils, strutils, tables, times]
 import parseSEG
@@ -813,6 +814,20 @@ proc main*() =
       doAssert "Rev 1 or later" in e.msg and "vendorLayout" in e.msg, e.msg
     doAssert not dirExists(dir / "new"), "refused writeSegyTo created a folder"
     s.writeSegy(dir / "r0.sgy", rev0, VibWriteOptions(vendorLayout: false))
+    let folder = dir / repeat('x', 300)
+    for ext in [".sgy", ".sgd"]:
+      let path = folder / (vibFileStem(s, 5) & ext)
+      try:
+        if ext == ".sgy":
+          discard s.writeSegyTo(folder, 5)
+        else:
+          discard s.writeSegdTo(folder, 5)
+        doAssert false, "created an output folder with a 300-character name"
+      except IOError as e:
+        let prefix = "cannot create " & path & ": "
+        doAssert e.msg.startsWith(prefix) and e.msg.len > prefix.len, e.msg
+        doAssert e.msg.splitLines.len == 1,
+          "cannot create used multiple lines: " & e.msg
     # the block's "none" cannot be given as a number
     for (what, o) in [
       ("controller serial", VibWriteOptions(controllerSerial: 0xFFFFFFFF'i64)),

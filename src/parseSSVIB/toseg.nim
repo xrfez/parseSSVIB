@@ -100,8 +100,8 @@ proc checkScale(s: VibShot, opts: VibWriteOptions) =
   ## every `scaleOf` that `factorsOf` (traceplan.nim) will call, so that a missing
   ## constant raises a `VibWriteError` with context before writing starts.
 
-  # Here and below, an error that takes the place of another is raised after the `except`, and
-  # the first one is not bound: `as e`, or a call of `fail` in the `except`, would leave ORC's
+  # Here and below, an error that takes the place of another is raised after the `except`.
+  # Any ref to the first error or a call of `fail` in the `except` would leave ORC's
   # cycle buffer behind when the thread ends.
   var failure = ""
   if opts.externalConverter or opts.units == vuPhysical:
@@ -550,7 +550,7 @@ proc claimedPath(
     if not overwrite and not createExclusively(result):
       fail(s, "the output file " & result & " exists and is not overwritten")
   except OSError:
-    failure = "cannot create " & result & ": " & getCurrentExceptionMsg()
+    failure = "cannot create " & result & ": " & getCurrentExceptionMsg().splitLines[0]
   if failure.len > 0:
     raise newException(IOError, failure)
 
