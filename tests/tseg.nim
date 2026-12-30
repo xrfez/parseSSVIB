@@ -21,6 +21,7 @@
 ## Also seen to fail: without `leakOptions`, `nim asan tseg` fails.
 ## Without the shared Rev 0 refusal, `externalRefusals` fails with
 ## "writeSegyTraces accepted converter traces in Rev 0".
+## With the `tryRemoveFile` of `writeClaimed` taken out, `exclusiveClaim` fails.
 
 import std/[atomics, math, options, os, sequtils, strutils]
 import parseSEG
@@ -959,6 +960,15 @@ proc main*() =
     doAssertRaises(VibWriteError):
       discard odd.writeSegdTo(folder, 5)
     doAssert not fileExists(folder / (stem & ".sgd"))
+    # one line of text too many, which parseSEG refuses after the claim
+    doAssertRaises(VibWriteError):
+      discard s.writeSegyTo(
+        folder,
+        5,
+        SegyOutputOptions(text: newSeq[string](39)),
+        VibWriteOptions(vendorLayout: false),
+      )
+    doAssert not fileExists(folder / (stem & ".sgy")), "the claim was left behind"
     # a folder that cannot be made is an IOError (its parent is a file)
     writeFile(dir / "plain", "x")
     doAssertRaises(IOError):

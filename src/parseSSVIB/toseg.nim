@@ -91,20 +91,25 @@ proc checkScale(s: VibShot, opts: VibWriteOptions) =
   ## every `scaleOf` that `factorsOf` (traceplan.nim) will call, so that a missing
   ## constant is a `VibWriteError` in words and never a bare `ValueError` from the
   ## middle of a write: who adds a `scaleOf` there adds it here.
+
+  # Here and below, an error that takes the place of another is raised after the `except`, and
+  # the first one is not bound: `as e`, or a call of `fail` in the `except`, would leave ORC's
+  # cycle buffer behind when the thread ends.
+  var failure = ""
   if opts.externalConverter or opts.units == vuPhysical:
     try:
       for c in VibChannel:
         if opts.externalConverter or c in opts.channels:
           discard scaleOf(s, c, opts.scale, opts.force or opts.externalConverter)
-    except ValueError as e:
-      fail(
-        s,
-        e.msg & " (needed for " & (
+    except ValueError:
+      failure =
+        getCurrentExceptionMsg() & " (needed for " & (
           if opts.externalConverter:
             "the external converter's traces"
           else: "physical units"
-        ) & ")",
-      )
+        ) & ")"
+    if failure.len > 0:
+      fail(s, failure)
   if opts.units == vuCounts and not opts.externalConverter:
     for which in opts.groundForce:
       let (wb, wm) = (float64(s.header.baseplateLb), float64(s.header.massLb))
@@ -122,12 +127,12 @@ proc checkScale(s: VibShot, opts: VibWriteOptions) =
           s, (if which == vsA: vcBaseplateA else: vcBaseplateB), opts.scale, true
         )
         discard scaleOf(s, (if which == vsA: vcMassA else: vcMassB), opts.scale, true)
-    except ValueError as e:
-      fail(
-        s,
-        e.msg &
-          " (needed for the ground force in pounds-force; set groundForce = {} to write without it)",
-      )
+    except ValueError:
+      failure =
+        getCurrentExceptionMsg() &
+        " (needed for the ground force in pounds-force; set groundForce = {} to write without it)"
+    if failure.len > 0:
+      fail(s, failure)
 
 proc checkOptions(s: VibShot, opts: VibWriteOptions, segd: bool, major = 1) =
   ## Everything that makes a shot or the options unwritable, said in our words.
@@ -238,14 +243,17 @@ proc shotBlock*(s: VibShot, opts: VibWriteOptions): seq[byte] =
   buildBlock(s, opts)
 
 template translating(s: VibInfo, what: string, body: untyped) =
+  var failure = ""
   try:
     body
   except IOError:
     raise
   except VibWriteError:
     raise
-  except CatchableError as e:
-    fail(s, "cannot be written as " & what & ": " & e.msg)
+  except CatchableError:
+    failure = "cannot be written as " & what & ": " & getCurrentExceptionMsg()
+  if failure.len > 0:
+    fail(s, failure)
 
 proc writeSegyTraces*(
     w: var SeismicWriter,
@@ -512,12 +520,15 @@ proc claimedPath(
         "file does not hold it)",
     )
   result = folder / (vibFileStem(s, serial) & ext)
+  var failure = ""
   try:
     createDir(folder)
     if not overwrite and not createExclusively(result):
       fail(s, "the output file " & result & " exists and is not overwritten")
-  except OSError as e:
-    raise newException(IOError, "cannot create " & result & ": " & e.msg)
+  except OSError:
+    failure = "cannot create " & result & ": " & getCurrentExceptionMsg()
+  if failure.len > 0:
+    raise newException(IOError, failure)
 
 template writeClaimed(path: string, overwrite: bool, body: untyped) =
   ## Runs `body`, which writes `path`; a failure removes the empty file claimed for it.
@@ -527,10 +538,7 @@ template writeClaimed(path: string, overwrite: bool, body: untyped) =
     raise # the finished file stands: only a failed write leaves nothing behind
   except CatchableError:
     if not overwrite:
-      try:
-        removeFile(path)
-      except OSError:
-        discard # the first failure is the one to report
+      discard tryRemoveFile(path) # the first failure is the one to report
     raise
 
 proc writeSegyTo*(

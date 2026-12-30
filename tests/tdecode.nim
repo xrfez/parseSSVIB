@@ -16,8 +16,12 @@
 ## `try`, `reuse` fails. With the oversized-file message still `path & " is larger..."`,
 ## `sizeLimit` fails. With `open` left out of the allocation baseline, `reuse` fails on
 ## Windows (`readVibInto` allocCount 10, the name 8).
+## With the reader errors' `{.acyclic.}` pragmas removed, `refusedInThreads` leaves an
+## ORC cycle buffer behind per joined thread.
+## With `readingFile` binding the first error (`as e`), the missing file of `refusedInThreads`
+## does the same.
 
-import std/[math, os, sequtils, strutils]
+import std/[importutils, math, os, sequtils, strutils]
 import parseSSVIB/[decode, types]
 import vibsynth
 
@@ -414,6 +418,72 @@ proc main*() =
         doAssert false, "an interval of 0 was taken"
       except ValueError as e:
         doAssert path notin e.msg, e.msg
+
+  block refusedInThreads:
+    privateAccess(AllocStats)
+    let dir = getTempDir() / ("ssvib-tdecode-threads-" & $getCurrentProcessId())
+    createDir(dir)
+    defer:
+      removeDir(dir)
+    let path = dir / "0042.VIB"
+    let whole = synthVib(SynthVib(afterTrigger: 5))
+
+    type Input = tuple[path: string, data: seq[byte]]
+
+    proc refuse(input: Input) {.thread.} =
+      template expectRefusal(body: untyped) =
+        try:
+          body
+          doAssert false, astToStr(body) & " accepted a malformed file"
+        except VibFormatError:
+          discard
+
+      var shot = VibShot()
+      var buffer: seq[byte] = @[]
+      expectRefusal:
+        discard readVib(input.path)
+      expectRefusal:
+        readVibInto(input.path, shot, buffer)
+      expectRefusal:
+        discard readVibInfo(input.path)
+      expectRefusal:
+        discard parseVib(input.data)
+      expectRefusal:
+        decodeInto(shot, input.data)
+      expectRefusal:
+        discard parseVibInfo(input.data)
+
+    proc missing(input: Input) {.thread.} =
+      template expectMissing(body: untyped) =
+        try:
+          body
+          doAssert false, astToStr(body) & " read a missing file"
+        except IOError:
+          discard
+
+      var shot = VibShot()
+      var buffer: seq[byte] = @[]
+      expectMissing:
+        discard readVib(input.path)
+      expectMissing:
+        readVibInto(input.path, shot, buffer)
+      expectMissing:
+        discard readVibInfo(input.path)
+
+    proc check(name: string, work: proc(input: Input) {.thread.}, input: Input) =
+      let before = getAllocStats()
+      for _ in 1 .. 100:
+        var worker: Thread[Input]
+        createThread(worker, work, input)
+        joinThread(worker)
+      let stats = getAllocStats() - before
+      doAssert stats.allocCount > 0 and stats.allocCount == stats.deallocCount,
+        name & " in threads: " & $stats
+
+    for data in [@[byte('x')], whole[0 ..< 30]]:
+      writeFile(path, data)
+      check("refusals", refuse, (path, data))
+    check("a missing file", missing, (dir / "none.VIB", none))
 
   block interval:
     let d = synthVib(SynthVib(afterTrigger: 5))

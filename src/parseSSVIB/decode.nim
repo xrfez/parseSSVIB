@@ -352,12 +352,23 @@ proc parseVibInfo*(
   ## header cut short or no frame, `ValueError` for an interval not positive and finite.
   parseVibInfo(data, int64(data.len), sampleIntervalUs)
 
-proc fileError(path: string, e: ref Exception) {.noinline, noreturn.} =
-  raise newException(IOError, "cannot read " & path & ": " & e.msg)
+template readingFile(path: string, body: untyped) =
+  ## Runs `body`, which reads the file at `path`: an `OSError` or `IOError` leaves as an
+  ## `IOError` with `path` before its words.
+
+  # The first error is not bound: `as e` would leave ORC's cycle buffer behind when the thread
+  # ends.
+  var failure = ""
+  try:
+    body
+  except OSError, IOError:
+    failure = "cannot read " & path & ": " & getCurrentExceptionMsg()
+  if failure.len > 0:
+    raise newException(IOError, failure)
 
 proc openFile(path: string): File =
   ## `path` opened for reading. The `IOError` has no path, unlike that of std's `open`:
-  ## `fileError` adds it.
+  ## `readingFile` adds it.
   if not open(result, path):
     raise newException(IOError, "the file cannot be opened")
 
@@ -380,7 +391,7 @@ proc readVibInfo*(path: string, sampleIntervalUs = DefaultIntervalUs): VibInfo =
   var head: array[VibHeaderBytes, byte]
   var size = 0'i64
   var got = 0
-  try:
+  readingFile(path):
     let f = openFile(path)
     try:
       size = f.getFileSize # of the open file: a path's size can lag on Windows
@@ -389,10 +400,6 @@ proc readVibInfo*(path: string, sampleIntervalUs = DefaultIntervalUs): VibInfo =
       got = f.readBuffer(addr head[0], int(min(size, int64(head.len))))
     finally:
       f.close()
-  except OSError as e:
-    fileError(path, e)
-  except IOError as e:
-    fileError(path, e)
   if got != int(min(size, int64(head.len))):
     raise newException(
       IOError, "cannot read " & path & ": the file changed while it " & "was read"
@@ -481,7 +488,7 @@ proc readVibInto*(
   ## `allowIncomplete` only when it has no whole frame), the message of both beginning with
   ## `path`; `IOError` with the path for one that cannot be read, `ValueError` for an interval
   ## (500 us by default) not positive and finite.
-  try:
+  readingFile(path):
     let f = openFile(path)
     try:
       let size = f.getFileSize # of the open file: a path's size can lag on Windows
@@ -492,10 +499,6 @@ proc readVibInto*(
         raise newException(IOError, "the file is shorter than its size says")
     finally:
       f.close()
-  except OSError as e:
-    fileError(path, e)
-  except IOError as e:
-    fileError(path, e)
   namingFile(path):
     decodeInto(s, buffer, allowIncomplete, sampleIntervalUs, findTrigger)
   s.nameNumber = nameNumberOf(path)

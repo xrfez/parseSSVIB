@@ -510,7 +510,7 @@ What the first four bytes say a file is (`vibKind`).
 ### `VibFormatError`
 
 ```nim fragment
-VibFormatError = object of CatchableError
+VibFormatError {.acyclic.} = object of CatchableError
   offset*: int64 = -1        ## byte offset of the problem in the file; -1 if none
 ```
 
@@ -519,7 +519,7 @@ Not a `.vib` signature record, or bytes that break the format. The message is pl
 ### `VibIncompleteError`
 
 ```nim fragment
-VibIncompleteError = object of VibFormatError
+VibIncompleteError {.acyclic.} = object of VibFormatError
 ```
 
 A partial last frame (a copy cut short), a header cut short, or no frame at all.
@@ -527,7 +527,7 @@ A partial last frame (a copy cut short), a header cut short, or no frame at all.
 ### `VibWriteError`
 
 ```nim fragment
-VibWriteError = object of CatchableError
+VibWriteError {.acyclic.} = object of CatchableError
 ```
 
 A shot or an option that the SEG-Y or SEG-D writer cannot take.

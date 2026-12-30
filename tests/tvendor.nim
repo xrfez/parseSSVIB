@@ -16,12 +16,14 @@
 ## "refused writeSegyTo created a folder";
 ## with `writeSegdTo` not passing the serial, `serials` fails; with `datFileNumber` not
 ## written, `blockGolden` fails; with the block's clock taking the trigger time of a shot
-## without a trigger frame, `segy` fails. Not mutated: the rebuilding of traces from the table
+## without a trigger frame, `segy` fails; with `fail` called inside the `except` of `checkScale`
+## (each of its two) or of `translating`, or with `claimedPath` binding the first error (`as e`),
+## `refusedInThreads` fails. Not mutated: the rebuilding of traces from the table
 ## (`checkRebuilt`) with a wrong factor alone, the blank padding of `incompleteWhy`, and the
 ## `checkBlockFields` bounds other than the 32-bit sentinel, the trigger year and the
 ## trigger nanosecond.
 
-import std/[math, os, sequtils, strutils, tables, times]
+import std/[importutils, math, os, sequtils, strutils, tables, times]
 import parseSEG
 import parseSSVIB
 import vibsynth
@@ -855,6 +857,60 @@ proc main*() =
       doAssert bl.len == 1
       intCheck(byName(bl[0]), "controllerSerial", 77)
       f.close()
+
+  block refusedInThreads:
+    ## A refusal leaves nothing behind in a thread that ends, whichever error came first.
+    privateAccess(AllocStats)
+    type
+      Refusal = proc(s: VibShot, dir: string) {.nimcall.}
+      Input = tuple[shot: ptr VibShot, dir: string, refusal: Refusal]
+
+    proc refuse(input: Input) {.thread.} =
+      {.cast(gcsafe).}:
+        try:
+          input.refusal(input.shot[], input.dir)
+          doAssert false, "was not refused"
+        except VibWriteError, IOError:
+          discard
+
+    const
+      noConstant = VibWriteOptions(units: vuPhysical)
+      noForceConstant =
+        VibWriteOptions(units: vuPhysical, channels: {}, groundForce: {vsB})
+      plain = VibWriteOptions(vendorLayout: false)
+
+    proc check(name: string, shot: VibShot, refusal: Refusal) =
+      let before = getAllocStats()
+      for _ in 1 .. 100:
+        var worker: Thread[Input]
+        createThread(worker, refuse, (addr shot, dir, refusal))
+        joinThread(worker)
+      let stats = getAllocStats() - before
+      doAssert stats.allocCount > 0 and stats.allocCount == stats.deallocCount,
+        name & " in threads: " & $stats
+
+    check("textCards without a constant", s) do(s: VibShot, dir: string) {.nimcall.}:
+      discard textCards(s, noConstant)
+    check("shotBlock without a constant", s) do(s: VibShot, dir: string) {.nimcall.}:
+      discard shotBlock(s, noConstant)
+    check("textCards without a force constant", s) do(s: VibShot, dir: string) {.
+      nimcall
+    .}:
+      discard textCards(s, noForceConstant)
+    check("writeSegy refused by parseSEG", s) do(s: VibShot, dir: string) {.nimcall.}:
+      # one line of text too many
+      s.writeSegy(dir / "long.sgy", SegyOutputOptions(text: newSeq[string](39)), plain)
+    var ancient = s
+    ancient.trigger.year = -70000
+    check("writeSegd refused by parseSEG", ancient) do(s: VibShot, dir: string) {.
+      nimcall
+    .}:
+      s.writeSegd(dir / "ancient.sgd", plain)
+    # no file system takes a name of 300 characters
+    check("writeSegyTo without a folder", s) do(s: VibShot, dir: string) {.nimcall.}:
+      discard s.writeSegyTo(dir / repeat('x', 300), 5)
+    check("writeSegdTo without a folder", s) do(s: VibShot, dir: string) {.nimcall.}:
+      discard s.writeSegdTo(dir / repeat('x', 300), 5)
 
 when isMainModule:
   main()
