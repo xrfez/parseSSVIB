@@ -62,15 +62,15 @@ import std/os
 import parseSSVIB
 
 for path in commandLineParams():
-  let shot = readVib(path)
   var serial = serialFromPath(path) # from <serial>/<date>/NNNN.VIB, else -1
   if serial < 0:
     serial = 42 # the file does not hold the controller's serial: say it
   try:
+    let shot = readVib(path)
     echo shot.writeSegyTo("out", serial)
     echo shot.writeSegdTo("out", serial)
-  except VibWriteError as e:
-    echo e.msg # also when the file is there already
+  except VibError, IOError:
+    echo getCurrentExceptionMsg()
 ```
 
 ```text

@@ -22,6 +22,10 @@
 ## Without the shared Rev 0 refusal, `externalRefusals` fails with
 ## "writeSegyTraces accepted converter traces in Rev 0".
 ## With the `tryRemoveFile` of `writeClaimed` taken out, `exclusiveClaim` fails.
+## With `VibWriteError` still a child of `CatchableError`, `writerErrorFamily` misses
+## the refusals when catching `VibError`.
+## Without either `VibError` handler in `checkScale`, `physical` gets a `VibError`
+## instead of a `VibWriteError`.
 ## Without the library's GC-safety cast, `parallelWriters` does not compile. With one
 ## extra frame per shot in the parallel output, its byte comparison fails.
 ## `-d:parallelWritersOnly` runs only `parallelWriters`, for ThreadSanitizer:
@@ -832,6 +836,28 @@ proc main*() =
       true,
       VibWriteOptions(segdReference: sctOther),
     )
+
+  block writerErrorFamily:
+    let empty = VibShot()
+    var w: SeismicWriter
+    doAssertRaises(VibError):
+      discard textCards(empty, VibWriteOptions())
+    doAssertRaises(VibError):
+      discard shotBlock(empty, VibWriteOptions())
+    doAssertRaises(VibError):
+      w.addShotBlock(empty)
+    doAssertRaises(VibError):
+      w.writeSegyTraces(empty)
+    doAssertRaises(VibError):
+      w.writeSegdTraces(empty)
+    doAssertRaises(VibError):
+      empty.writeSegy(dir / "none.sgy")
+    doAssertRaises(VibError):
+      empty.writeSegd(dir / "none.sgd")
+    doAssertRaises(VibError):
+      discard writeSegyTo(s, dir, -1)
+    doAssertRaises(VibError):
+      discard writeSegdTo(s, dir, -1)
 
   block writerRefusals:
     ## Plain words that name the value, as `VibWriteError`.

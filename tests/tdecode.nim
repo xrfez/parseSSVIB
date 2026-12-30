@@ -20,9 +20,12 @@
 ## ORC cycle buffer behind per joined thread.
 ## With `readingFile` binding the first error (`as e`), the missing file of `refusedInThreads`
 ## does the same.
+## With the decoder still raising `ValueError`, `errorsNamePath`, `interval`, `infoOnly`,
+## `setTrigger` and `stems` miss those refusals when catching `VibError`.
+## Without `export types` in `decode`, this test cannot name `VibShot` or catch its errors.
 
 import std/[importutils, math, os, sequtils, strutils]
-import parseSSVIB/[decode, types]
+import parseSSVIB/decode
 import vibsynth
 
 proc bits(x: float32): uint32 =
@@ -416,7 +419,7 @@ proc main*() =
         else:
           discard readVibInfo(path, 0)
         doAssert false, "an interval of 0 was taken"
-      except ValueError as e:
+      except VibError as e:
         doAssert path notin e.msg, e.msg
 
   block refusedInThreads:
@@ -488,18 +491,26 @@ proc main*() =
   block interval:
     let d = synthVib(SynthVib(afterTrigger: 5))
     for bad in [0.0, -1.0, NaN, Inf, -Inf]:
-      doAssertRaises(ValueError):
+      doAssertRaises(VibError):
         discard parseVib(d, sampleIntervalUs = bad)
-      doAssertRaises(ValueError):
+      doAssertRaises(VibError):
         discard parseVibInfo(d, bad)
-      doAssertRaises(ValueError):
+      doAssertRaises(VibError):
         var s = VibShot()
         decodeInto(s, d, sampleIntervalUs = bad)
     let s = parseVib(d, sampleIntervalUs = 250.5)
     doAssert s.sampleIntervalUs == 250.5
     doAssert parseVibInfo(d, 1000.0).sampleIntervalUs == 1000.0
-    # not even a hostile file hides a bad interval
+    # The format and incomplete errors reach the same handler as a bad interval.
+    doAssertRaises(VibError):
+      discard parseVib(none)
+    doAssertRaises(VibError):
+      discard parseVib(d[0 ..< 30])
+    # Existing ValueError handlers still catch a bad interval.
     doAssertRaises(ValueError):
+      discard parseVib(d, sampleIntervalUs = 0)
+    # not even a hostile file hides a bad interval
+    doAssertRaises(VibError):
       discard parseVib(none, sampleIntervalUs = 0)
 
   block infoOnly:
@@ -528,9 +539,9 @@ proc main*() =
         doAssert info.sampleIntervalUs == full.sampleIntervalUs
       doAssert readVibInfo(dir / "0042.VIB").nameNumber == 42
       doAssert parseVibInfo(d).nameNumber == -1
-    # a short head is a ValueError, not an out-of-range read
+    # a short head is a VibError, not an out-of-range read
     let d = synthVib(SynthVib(afterTrigger: 20))
-    doAssertRaises(ValueError):
+    doAssertRaises(VibError):
       discard parseVibInfo(d.toOpenArray(0, 30), int64(d.len))
     # a file of 5 bytes needs only 5 bytes of head
     doAssertRaises(VibFormatError):
@@ -633,7 +644,7 @@ proc main*() =
       doAssertRaises(VibFormatError):
         discard parseVibInfo(head, size)
     # a head shorter than the size needs
-    doAssertRaises(ValueError):
+    doAssertRaises(VibError):
       discard parseVibInfo(head[0 ..< 10], 1000'i64)
     doAssertRaises(VibFormatError):
       discard parseVibInfo(head, high(int64))
@@ -681,11 +692,11 @@ proc main*() =
     doAssert s.triggerFrame == 651.5 and s.triggerSource == tsGiven and
       s.triggerSigmaFrames.isNaN
     for bad in [-0.5, float64(s.len) + 1, Inf, -Inf]:
-      doAssertRaises(ValueError):
+      doAssertRaises(VibError):
         s.setTrigger(t, bad)
-    doAssertRaises(ValueError):
+    doAssertRaises(VibError):
       s.setTrigger(VibTime(year: 2001, month: 13, day: 1))
-    doAssertRaises(ValueError):
+    doAssertRaises(VibError):
       s.setTrigger(VibTime(year: 2001, month: 1, day: 1, nanosecond: 1_000_000_000))
     doAssert s.triggerFrame == 651.5 # a refused call changes nothing
     # frames 0 and len are allowed
@@ -753,7 +764,7 @@ proc main*() =
       )
     )
     doAssert vibFileStem(s, 7) == "0007_20010203T040507.000000005Z_vib"
-    doAssertRaises(ValueError):
+    doAssertRaises(VibError):
       discard vibFileStem(s, -1)
     for c in vibFileStem(s, 7):
       doAssert c notin {':', '/', '\\', '*', '?', '"', '<', '>', '|', ' '}

@@ -33,6 +33,10 @@ Nothing here is guessed in silence: each is a default you can change.
 The decoder refuses any bytes that are not a signature record. It never raises a `Defect`, never
 reads outside its input, and sizes its memory from the input's length.
 
+Use `except VibError, IOError` to report errors per file and continue a batch.
+`VibFormatError` and `VibWriteError` derive from `VibError`, a `ValueError`.
+`VibDiagnosticsError` derives from `IOError`. To handle it separately, catch it first.
+
 | Error | The message says | What happened | What to do |
 |---|---|---|---|
 | `VibFormatError` | the file is empty; it must start with VIB | not a `.vib` file | leave it out |
@@ -42,10 +46,14 @@ reads outside its input, and sizes its memory from the input's length.
 | `VibIncompleteError` | the header is cut short; the file holds no samples | the copy stopped early | copy the file again |
 | `VibIncompleteError` | the file ends N bytes into a frame | the copy stopped early | copy it again, or read the whole frames with `allowIncomplete = true` |
 | `IOError` | cannot read ...; cannot create ... | the file system refused | check the path, the rights and the space |
-| `ValueError` | the sample interval ... | not positive and finite | give a real interval |
-| `ValueError` | the trigger time ...; the trigger frame ... | not a date, or a frame outside the shot | check what you gave `setTrigger` |
-| `ValueError` | the ... constant is nan | `physical` or `scaleOf` needs a constant you did not give | give it in `VibScale` |
-| `ValueError` | the header's ... is ... | a weight or calibration in the header is not above 0 | that physical value cannot be computed |
+| `VibDiagnosticsError` | the writer's diagnostics | parseSEG finished the file and reported diagnostics | keep the file and review the diagnostics |
+| `VibError` | the sample interval ... | not positive and finite | give a real interval |
+| `VibError` | the trigger time ...; the trigger frame ... | not a date, or a frame outside the shot | check what you gave `setTrigger` |
+| `VibError` | the controller serial must not be negative | `vibFileStem` needs a serial | give a serial of 0 or more |
+| `VibError` | the first bytes of the file are missing | `parseVibInfo(head, fileSize)` received too few header bytes | pass the first `min(fileSize, 47)` bytes |
+| `VibError` | the ... constant is nan | `physical` or `scaleOf` needs a constant you did not give | give it in `VibScale` |
+| `VibError` | the header's ... is ... | a weight or calibration in the header is not above 0 | that physical value cannot be computed |
+| `VibError` | the baseplate and reaction-mass channels have ... samples | `groundForce` received channels of different lengths | pass a decoded shot with all samples |
 | `VibWriteError` | in plain words | a shot or an option the writer cannot take | see below |
 
 `VibIncompleteError` is a `VibFormatError`: catch it first when you treat it differently. `offset`

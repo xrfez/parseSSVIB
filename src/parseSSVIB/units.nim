@@ -26,9 +26,9 @@ func positive(v: float64): bool =
   v > 0 and v < Inf
 
 func need(v: float64, what: string) =
-  ## Raises `ValueError` unless `v` is finite and above 0.
+  ## Raises `VibError` unless `v` is finite and above 0.
   if not positive(v):
-    raise newException(ValueError, what & " is " & $v & ", not finite and above 0")
+    raise newException(VibError, what & " is " & $v & ", not finite and above 0")
 
 func sensitivityOf(h: VibHeader, c: VibChannel): float64 =
   ## The header's sensitivity of the set of `c`: the first for set A, the second for
@@ -42,7 +42,7 @@ func scaleOf*(s: VibInfo, c: VibChannel, k: VibScale, force = true): float64 =
   ## The factor that turns the counts of `c` into physical values, from the header of
   ## `s` and the constants `k`: docs/guide/read-a-file.md has the table of the units and
   ## the constant each channel needs. `force` chooses pounds-force over g for the
-  ## accelerations. Raises `ValueError` when a header value or a
+  ## accelerations. Raises `VibError` when a header value or a
   ## constant it needs is not finite and above 0.
   case c
   of vcReference:
@@ -82,7 +82,7 @@ func scaleOf*(s: VibInfo, c: VibChannel, k: VibScale, force = true): float64 =
 
 func physical*(s: VibShot, c: VibChannel, k: VibScale, force = true): seq[float32] =
   ## Channel `c` in physical values: `float32(scaleOf(...) * count)`, the sign as
-  ## recorded. Raises `ValueError` as `scaleOf` does.
+  ## recorded. Raises `VibError` as `scaleOf` does.
   let f = scaleOf(s, c, k, force)
   result = newSeq[float32](s.data[c].len)
   for i, v in s.data[c]:
@@ -94,7 +94,7 @@ func groundForce*(s: VibShot, which = vsB, k = VibScale()): seq[float32] =
   ## reaction-mass acceleration, per frame, in `float64` and then `float32`. With
   ## `k.accMvPerCount` given the counts are scaled to pounds-force (an estimate, as
   ## good as the constant); without it the values are in pound-counts: the same shape,
-  ## proportional to pounds-force. The sign is as recorded. Raises `ValueError` for a
+  ## proportional to pounds-force. The sign is as recorded. Raises `VibError` for a
   ## weight, or a given constant or the sensitivity, that is not finite and above 0,
   ## and for two channels of different lengths (a shot that was not decoded).
   let (bp, rm) =
@@ -111,7 +111,7 @@ func groundForce*(s: VibShot, which = vsB, k = VibScale()): seq[float32] =
     wm = scaleOf(s, rm, k, true)
   if s.data[bp].len != s.data[rm].len:
     raise newException(
-      ValueError,
+      VibError,
       "the baseplate and reaction-mass channels have " & $s.data[bp].len & " and " &
         $s.data[rm].len & " samples",
     )

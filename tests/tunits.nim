@@ -5,7 +5,8 @@
 ## Seen to fail: with the valve calibration read for the mass displacement, `factors`
 ## fails; with `need` accepting zero, `refusals` fails; with the sign of the ground force
 ## flipped, `groundForce` and `polarity` fail; with set A's sensitivity read for set B,
-## `factors` and `sensitivities` fail.
+## `factors` and `sensitivities` fail. With the units still raising `ValueError`,
+## `refusals` and `groundForce` miss those refusals when catching `VibError`.
 
 import std/[math, strutils]
 import parseSSVIB/[decode, types, units]
@@ -60,22 +61,29 @@ proc main*() =
     doAssert scaleOf(s, vcBaseplateA, k, false) != scaleOf(s, vcBaseplateB, k, false)
 
   block refusals:
-    ## A constant not given, a weight that is zero, NaN or negative: `ValueError`.
+    ## A constant not given, a weight that is zero, NaN or negative: `VibError`.
+    var zero = h
+    zero.massLb = 0
+    try:
+      discard groundForce(shot(zero))
+      doAssert false, "groundForce accepted a zero weight"
+    except VibError as e:
+      doAssert "the header's reaction-mass weight is 0.0" in e.msg, e.msg
     for c in [vcBaseplateA, vcMassA, vcBaseplateB, vcMassB]:
-      doAssertRaises(ValueError):
+      doAssertRaises(VibError):
         discard scaleOf(s, c, VibScale())
-    doAssertRaises(ValueError):
+    doAssertRaises(VibError):
       discard scaleOf(s, vcTorqueMotor, VibScale(accMvPerCount: 1))
-    doAssertRaises(ValueError):
+    doAssertRaises(VibError):
       discard scaleOf(s, vcValve, VibScale(torquePctPerCount: 1))
-    doAssertRaises(ValueError):
+    doAssertRaises(VibError):
       discard scaleOf(s, vcMassStroke, VibScale())
-    doAssertRaises(ValueError):
+    doAssertRaises(VibError):
       discard scaleOf(s, vcDrive, VibScale(lvdtFactor: 1))
     for bad in [0.0, -1.0, NaN, Inf, -Inf]:
-      doAssertRaises(ValueError):
+      doAssertRaises(VibError):
         discard scaleOf(s, vcBaseplateA, VibScale(accMvPerCount: bad))
-      doAssertRaises(ValueError):
+      doAssertRaises(VibError):
         discard scaleOf(s, vcDrive, VibScale(drivePerCount: bad))
     for (name, bad) in [("hold-down", 0.0), ("hold-down", NaN), ("hold-down", -5.0)]:
       var hh = h
@@ -83,24 +91,20 @@ proc main*() =
       try:
         discard scaleOf(shot(hh), vcReference, k)
         doAssert false
-      except ValueError as e:
+      except VibError as e:
         doAssert name in e.msg and "not finite and above 0" in e.msg, e.msg
-    var zero = h
-    zero.massLb = 0
-    doAssertRaises(ValueError):
+    doAssertRaises(VibError):
       discard scaleOf(shot(zero), vcMassA, k)
     discard scaleOf(shot(zero), vcMassA, k, force = false) # g needs no weight
     discard scaleOf(shot(zero), vcBaseplateA, k) # the baseplate's weight is not zero
-    doAssertRaises(ValueError):
-      discard groundForce(shot(zero))
     var nosens = h
     nosens.sensitivity2 = 0
-    doAssertRaises(ValueError):
+    doAssertRaises(VibError):
       discard scaleOf(shot(nosens), vcBaseplateB, k)
     discard scaleOf(shot(nosens), vcBaseplateA, k) # set A uses the other number
     var nocal = h
     nocal.valveCal = NaN.float32
-    doAssertRaises(ValueError):
+    doAssertRaises(VibError):
       discard scaleOf(shot(nocal), vcValve, k)
     discard scaleOf(shot(nocal), vcMassStroke, k)
 
@@ -113,7 +117,7 @@ proc main*() =
         doAssert p[i] == float32(f * float64(s.data[c][i])), $(c, i)
     let g = physical(s, vcMassB, k, force = false)
     doAssert g[5] == float32((0.5 / 31.5) * float64(s.data[vcMassB][5]))
-    doAssertRaises(ValueError):
+    doAssertRaises(VibError):
       discard physical(s, vcDrive, VibScale())
 
   block groundForce:
@@ -138,12 +142,12 @@ proc main*() =
         )
     doAssert lbf[3] != groundForce(s, vsA)[3]
     # a constant that is not finite: refused, not NaN output
-    doAssertRaises(ValueError):
+    doAssertRaises(VibError):
       discard groundForce(s, vsA, VibScale(accMvPerCount: 0))
     # channels of different lengths (a shot not from the decoder)
     var broken = s
     broken.data[vcMassB].setLen(3)
-    doAssertRaises(ValueError):
+    doAssertRaises(VibError):
       discard groundForce(broken)
 
   block polarity:

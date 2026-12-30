@@ -130,8 +130,8 @@ for path in commandLineParams():
     echo path.extractFilename, "  ", info.start, "  ", info.frames, " frames"
     if not info.complete:
       echo "  ", info.incompleteWhy
-  except VibFormatError, IOError:
-    echo getCurrentExceptionMsg() # it names the path
+  except VibError, IOError:
+    echo getCurrentExceptionMsg()
 ```
 
 ```text
@@ -163,8 +163,8 @@ for path in commandLineParams():
   try:
     readVibInto(path, shot, buffer)
     echo path.extractFilename, "  ", shot.len, " frames, trigger ", shot.triggerFrame
-  except VibFormatError, IOError:
-    echo getCurrentExceptionMsg() # it names the path
+  except VibError, IOError:
+    echo getCurrentExceptionMsg()
 ```
 
 ```text
@@ -194,8 +194,8 @@ proc decodeAll(paths: seq[string]) {.thread.} =
     try:
       readVibInto(path, shot, buffer)
       frames.atomicInc(shot.len)
-    except VibFormatError, IOError:
-      stderr.writeLine(getCurrentExceptionMsg()) # it names the path
+    except VibError, IOError:
+      stderr.writeLine(getCurrentExceptionMsg())
 
 var shares: array[4, seq[string]]
 for i, path in commandLineParams():
@@ -276,6 +276,7 @@ that many frames, and the record numbers must rise.
 exactly one gets it, and the others get a `VibWriteError`. While the file is being written, an
 empty file stands at the name; a write that fails removes it. `overwrite = true` turns this off.
 `writeSegy` and `writeSegd` replace a file without asking.
+If you catch `VibDiagnosticsError`, keep the finished file and review the writer's message.
 
 ## How fast it is
 

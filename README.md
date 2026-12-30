@@ -16,7 +16,7 @@ It runs on Linux and Windows. It does not read `.dat` files.
   options are kept [inside the SEG file](docs/guide/write-segy-segd.md#the-shot-block), readable
   by field name.
 - **A damaged file is refused in words,** such as "the file ends 1 bytes into a frame: a copy
-  cut short".
+  cut short". Catch `VibError, IOError` to report a failure and keep processing the batch.
 
 **Measured:** 2143 files a second decoded, 1848 with the trigger fit: `nim bench` on GitHub's
 Linux runner, 2026-12-25. Those are synthetic files (12 s records, one in eight 4 s), already in
@@ -38,8 +38,8 @@ atlas use https://github.com/xrfez/parseSSVIB
 Save the example below as `vib.nim` in that folder and run `nim c -r vib.nim path/to/0001.VIB`.
 
 Atlas puts twelve packages into `deps/` (parseSEG and what it needs, for writing SEG) and their
-paths into `nim.cfg`. Decoding alone, `import parseSSVIB/[decode, types]`, uses the standard
-library only.
+paths into `nim.cfg`. `import parseSSVIB/decode` brings in the decoder, its data types and
+its exceptions using only the standard library.
 
 Nimble does not work yet: it does not install a file that parseSEG 0.33.0 and earlier read.
 

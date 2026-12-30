@@ -59,7 +59,8 @@
 ## did not give, a record number SEG-D cannot hold, an interval that is not a whole
 ## number of microseconds for SEG-D, an existing file in the folder forms. Whatever
 ## else parseSEG refuses for a shot is translated into the same error. Problems with
-## the file system, and diagnostics the writer reports when it closes, are `IOError`.
+## the file system raise `IOError`. Writer diagnostics for a finished file raise
+## `VibDiagnosticsError`, a child of `IOError`.
 
 import std/[math, os, strutils]
 when defined(windows):
@@ -87,8 +88,9 @@ const VibShotCardText* = "PARSESSVIB SHOT STANZAS VERSION 1 (MAP PARSESSVIB-SEGY
   ## Card 37 of a SEG-Y file written with `vendorLayout`: what the vendor map
   ## `parseSSVIB-segy-1` recognises the file by.
 
-type CloseDiagnostics = object of IOError
-  ## The writer reported diagnostics when it closed: the file is complete.
+type VibDiagnosticsError* = object of IOError
+  ## parseSEG reported diagnostics after finishing the file. Keep the file and
+  ## review the diagnostics in the message.
 
 func positive(v: float64): bool =
   v > 0 and v < Inf
@@ -96,8 +98,7 @@ func positive(v: float64): bool =
 proc checkScale(s: VibShot, opts: VibWriteOptions) =
   ## Refuses a shot that lacks a constant or a weight the chosen units need. It tries
   ## every `scaleOf` that `factorsOf` (traceplan.nim) will call, so that a missing
-  ## constant is a `VibWriteError` in words and never a bare `ValueError` from the
-  ## middle of a write: who adds a `scaleOf` there adds it here.
+  ## constant raises a `VibWriteError` with context before writing starts.
 
   # Here and below, an error that takes the place of another is raised after the `except`, and
   # the first one is not bound: `as e`, or a call of `fail` in the `except`, would leave ORC's
@@ -108,7 +109,7 @@ proc checkScale(s: VibShot, opts: VibWriteOptions) =
       for c in VibChannel:
         if opts.externalConverter or c in opts.channels:
           discard scaleOf(s, c, opts.scale, opts.force or opts.externalConverter)
-    except ValueError:
+    except VibError:
       failure =
         getCurrentExceptionMsg() & " (needed for " & (
           if opts.externalConverter:
@@ -134,7 +135,7 @@ proc checkScale(s: VibShot, opts: VibWriteOptions) =
           s, (if which == vsA: vcBaseplateA else: vcBaseplateB), opts.scale, true
         )
         discard scaleOf(s, (if which == vsA: vcMassA else: vcMassB), opts.scale, true)
-    except ValueError:
+    except VibError:
       failure =
         getCurrentExceptionMsg() &
         " (needed for the ground force in pounds-force; set groundForce = {} to write without it)"
@@ -423,7 +424,7 @@ proc textCards*(s: VibShot, opts: VibWriteOptions): seq[string] =
   cards
 
 proc finish(w: var SeismicWriter) =
-  ## Closes the writer; its diagnostics, if any, become an `IOError`.
+  ## Closes the writer; raises `VibDiagnosticsError` if it reports diagnostics.
   var diagnostics: DiagLog
   callWriter:
     diagnostics = w.close()
@@ -431,7 +432,7 @@ proc finish(w: var SeismicWriter) =
   for d in diagnostics:
     problems.add d.msg
   if problems.len > 0:
-    raise newException(CloseDiagnostics, problems.join("; "))
+    raise newException(VibDiagnosticsError, problems.join("; "))
 
 proc addShotBlock*(w: var SeismicWriter, s: VibShot, opts = VibWriteOptions()) =
   ## Adds the shot block of `s` to the open SEG-Y writer `w` as the stanza
@@ -464,7 +465,8 @@ proc writeSegy*(
   ## textual header names the file, the time axis, the traces and the units. Raises
   ## `VibWriteError` for a shot or an option that cannot be written (docs/limits.md; an
   ## `externalConverter` shot needs a Rev 1 `opts.revision`), and `IOError` when the file
-  ## cannot be written, or with the writer's diagnostics when it reports any.
+  ## cannot be written. Raises `VibDiagnosticsError` if the finished file has
+  ## writer diagnostics.
   ## Can be called from a `{.thread.}` proc as it is. Threads may share the shot if none changes it.
   checkSegyFile(s, opts, vib)
   var o = opts
@@ -488,8 +490,8 @@ proc writeSegd*(s: VibShot, path: string, vib = VibWriteOptions()) =
   ## of t = 0 when the trigger time is known and the shot has a trigger frame, else the
   ## second the recording began. No free text: only the shot block (`vendorLayout`) flags an
   ## incomplete recording. Raises `VibWriteError` for a shot or an option that cannot be
-  ## written (docs/limits.md), and `IOError` when the file cannot be written, or with the
-  ## writer's diagnostics when it reports any.
+  ## written (docs/limits.md), and `IOError` when the file cannot be written.
+  ## Raises `VibDiagnosticsError` if the finished file has writer diagnostics.
   ## Can be called from a `{.thread.}` proc as it is. Threads may share the shot if none changes it.
   checkOptions(s, vib, true)
   var w: SeismicWriter
@@ -556,7 +558,7 @@ template writeClaimed(path: string, overwrite: bool, body: untyped) =
   ## Runs `body`, which writes `path`; a failure removes the empty file claimed for it.
   try:
     body
-  except CloseDiagnostics:
+  except VibDiagnosticsError:
     raise # the finished file stands: only a failed write leaves nothing behind
   except CatchableError:
     if not overwrite:
@@ -578,7 +580,8 @@ proc writeSegyTo*(
   ## empty file claims the name in one step and stands there while the shot is written,
   ## so two writers after the same name cannot both succeed. Raises `VibWriteError` also
   ## for a negative serial and for what `writeSegy` refuses, and `IOError` when the folder
-  ## or the file cannot be written.
+  ## or the file cannot be written. Raises `VibDiagnosticsError` if the finished file
+  ## has writer diagnostics.
   var v = vib
   v.controllerSerial = serial
   checkSegyFile(s, opts, v)
@@ -597,6 +600,7 @@ proc writeSegdTo*(
   ## `vibFileStem(s, serial)` and `.sgd`; returns the path. Raises `VibWriteError` for a
   ## file that exists (unless `overwrite`), a negative serial and what `writeSegd` refuses,
   ## and `IOError` when the folder or the file cannot be written.
+  ## Raises `VibDiagnosticsError` if the finished file has writer diagnostics.
   var v = vib
   v.controllerSerial = serial
   checkOptions(s, v, true)
